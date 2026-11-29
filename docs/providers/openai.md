@@ -1,7 +1,9 @@
 # OpenAI-compatible provider
 
 The optional providers/openai package implements streaming text and function
-tools via Chat Completions. It uses the Go standard library. The caller chooses
+tools via Chat Completions using the official OpenAI Go SDK (v3) for HTTP.
+The shared maintained SSE decoder preserves named error events and the raw
+[DONE] sentinel. The caller chooses
 the endpoint, model and key; there is no implicit configuration or network call
 during construction.
 
@@ -22,6 +24,9 @@ allowed for a local unauthenticated endpoint. HTTP is restricted to loopback.
 Redirects are refused, requests are not automatically retried by this adapter,
 and provider error bodies are not included in errors. A supplied HTTP client's
 transport is trusted caller code; by default the request timeout is two minutes.
+SDK environment credential/header defaults are not applied; the adapter uses
+explicit SDK request options. Total stream bytes, decoded event payloads,
+text and tool arguments are bounded; error-body reads are limited to 64 KiB.
 
 The adapter supports a single choice, text deltas, indexed function-call
 fragments and optional token usage (Config.IncludeUsage). Streaming must end

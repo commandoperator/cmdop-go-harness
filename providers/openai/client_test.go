@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -186,5 +187,65 @@ func TestConfig(t *testing.T) {
 		if _, err := New(Config{BaseURL: base, Model: "model"}); err != nil {
 			t.Errorf("rejected valid endpoint: %v", err)
 		}
+	}
+}
+
+func TestSDKExplicitConfiguration(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "fixture-ambient-key")
+	t.Setenv("OPENAI_ADMIN_KEY", "fixture-admin-key")
+	t.Setenv("OPENAI_BASE_URL", "http://127.0.0.1:1")
+	t.Setenv("OPENAI_ORG_ID", "fixture-org")
+	t.Setenv("OPENAI_PROJECT_ID", "fixture-project")
+	t.Setenv("OPENAI_CUSTOM_HEADERS", "X-Fixture-Extra:should-not-send")
+	for _, key := range []string{"", "explicit-fixture-key"} {
+		t.Run(fmt.Sprintf("key=%t", key != ""), func(t *testing.T) {
+			var calls atomic.Int32
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				want := ""
+				if key != "" {
+					want = "Bearer " + key
+				}
+				if r.URL.Path != "/proxy/v1/chat/completions" || r.Header.Get("Authorization") != want ||
+					r.Header.Get("OpenAI-Organization") != "" || r.Header.Get("OpenAI-Project") != "" ||
+					r.Header.Get("X-Fixture-Extra") != "" {
+					t.Error("ambient configuration applied")
+				}
+				w.WriteHeader(429)
+				fmt.Fprint(w, "private fixture")
+			}))
+			defer s.Close()
+			c, err := New(Config{BaseURL: s.URL + "/proxy/v1/", Model: "fixture", APIKey: key})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = c.Complete(context.Background(), agent.ModelRequest{}, nil)
+			var he *HTTPError
+			if !errors.As(err, &he) || he.StatusCode != 429 || calls.Load() != 1 || strings.Contains(fmt.Sprint(err), "private fixture") {
+				t.Fatalf("calls=%d err=%v", calls.Load(), err)
+			}
+		})
+	}
+}
+
+func TestSDKStrictTerminalFrames(t *testing.T) {
+	prefix := "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hello\"}}]}\n\ndata: " + finishText + "\n\n"
+	for _, tc := range []struct {
+		name, body string
+		want       error
+	}{
+		{"named_error_empty", prefix + "event: error\n\ndata: [DONE]\n\n", ErrRemote},
+		{"named_error_json", prefix + "event: error\ndata: {\"message\":\"fixture\"}\n\ndata: [DONE]\n\n", ErrRemote},
+		{"unframed_done", prefix + "data: [DONE]\n", ErrIncomplete},
+		{"not_exact_done", prefix + "data: [DONE]junk\n\n", ErrProtocol},
+		{"oversized_frame", "data: " + strings.Repeat("x", maxEventBytes) + "\n\n", ErrLimit},
+		{"oversized_stream", strings.Repeat(": "+strings.Repeat("x", 1024)+"\n", maxWireBytes/1024+1), ErrLimit},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := readStream(context.Background(), strings.NewReader(tc.body), false, nil)
+			if !errors.Is(err, tc.want) || len(res.ToolCalls) != 0 {
+				t.Fatalf("%+v err=%v want=%v", res, err, tc.want)
+			}
+		})
 	}
 }

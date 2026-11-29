@@ -7,23 +7,22 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"mime"
 	"net"
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 
 	sdk "github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 	agent "github.com/commandoperator/cmdop-go-agent"
+	"github.com/commandoperator/cmdop-go-agent/internal/providerio"
 )
 
 const (
 	maxWireBytes  = 16 << 20
-	maxErrorBytes = 64 << 10
+	maxErrorBytes = providerio.MaxErrorBytes
 )
 
 var (
@@ -117,15 +116,15 @@ func (c *Client) Complete(ctx context.Context, req agent.ModelRequest, emit func
 	}
 	// SDK owns request construction and transport. Per-call observation keeps
 	// status/cleanup independent from SDK error-body parsing.
-	doer := &responseGuard{client: c.http}
-	defer doer.close()
+	doer := &providerio.Guard{Client: c.http}
+	defer doer.Close()
 	var resp *http.Response
 	err = c.sdk.Execute(ctx, http.MethodPost, "messages", body, &resp, option.WithHTTPClient(doer))
 	if ctx.Err() != nil {
 		return agent.ModelResponse{}, ctx.Err()
 	}
-	if doer.status != 0 && (doer.status < 200 || doer.status >= 300) {
-		return agent.ModelResponse{}, &HTTPError{StatusCode: doer.status}
+	if status := doer.Status(); status != 0 && (status < 200 || status >= 300) {
+		return agent.ModelResponse{}, &HTTPError{StatusCode: status}
 	}
 	if err != nil || resp == nil || resp.Body == nil {
 		return agent.ModelResponse{}, ErrTransport
@@ -135,54 +134,4 @@ func (c *Client) Complete(ctx context.Context, req agent.ModelRequest, emit func
 		return agent.ModelResponse{}, ErrProtocol
 	}
 	return readStream(ctx, resp.Body, emit)
-}
-
-// responseGuard is local to a completion. Bound error bodies before the SDK
-// buffers them, record HTTP status even if its error JSON is malformed, and
-// ensure the received body closes on cancellation and all early returns.
-type responseGuard struct {
-	client *http.Client
-	body   io.ReadCloser
-	status int
-	called bool
-}
-
-func (g *responseGuard) Do(req *http.Request) (*http.Response, error) {
-	if g.called {
-		return nil, ErrTransport
-	}
-	g.called = true
-	resp, err := g.client.Do(req)
-	if err != nil || resp == nil {
-		return resp, err
-	}
-	g.status = resp.StatusCode
-	if resp.Body != nil {
-		var reader io.Reader = resp.Body
-		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			reader = io.LimitReader(resp.Body, maxErrorBytes)
-		}
-		body := &guardedBody{Reader: reader, closer: resp.Body}
-		g.body = body
-		resp.Body = body
-	}
-	return resp, nil
-}
-
-func (g *responseGuard) close() {
-	if g.body != nil {
-		_ = g.body.Close()
-	}
-}
-
-type guardedBody struct {
-	io.Reader
-	closer io.Closer
-	once   sync.Once
-	err    error
-}
-
-func (b *guardedBody) Close() error {
-	b.once.Do(func() { b.err = b.closer.Close() })
-	return b.err
 }

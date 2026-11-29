@@ -3,7 +3,6 @@
 package openai
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +15,9 @@ import (
 	"time"
 
 	agent "github.com/commandoperator/cmdop-go-agent"
+	"github.com/commandoperator/cmdop-go-agent/internal/providerio"
+	sdk "github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v3/option"
 )
 
 const maxWireBytes = 16 << 20
@@ -49,9 +51,10 @@ type Config struct {
 // Client is immutable after construction and supports concurrent completions
 // provided its supplied HTTP transport supports concurrent use.
 type Client struct {
-	endpoint, model, key string
-	http                 *http.Client
-	includeUsage         bool
+	model        string
+	sdk          sdk.Client
+	http         *http.Client
+	includeUsage bool
 }
 
 var _ agent.Model = (*Client)(nil)
@@ -73,7 +76,7 @@ func New(cfg Config) (*Client, error) {
 	if strings.TrimSpace(cfg.Model) == "" || strings.ContainsAny(cfg.APIKey, "\r\n") {
 		return nil, errors.New("openai: invalid model or API key")
 	}
-	u.Path = strings.TrimRight(u.Path, "/") + "/chat/completions"
+	u.Path = strings.TrimRight(u.Path, "/") + "/"
 	client := http.Client{}
 	if cfg.HTTPClient != nil {
 		client = *cfg.HTTPClient
@@ -82,7 +85,19 @@ func New(cfg Config) (*Client, error) {
 		client.Timeout = 120 * time.Second
 	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &Client{endpoint: u.String(), model: cfg.Model, key: cfg.APIKey, http: &client, includeUsage: cfg.IncludeUsage}, nil
+	// The pinned SDK's NewClient reads environment credentials and custom
+	// headers; its environment-disable option is internal. Execute supports
+	// explicitly configured public Options without those defaults. Only
+	// the raw Execute API is used, not zero-value endpoint services.
+	opts := []option.RequestOption{
+		option.WithBaseURL(u.String()),
+		option.WithHeader("Accept", "text/event-stream"),
+		option.WithMaxRetries(0),
+	}
+	if cfg.APIKey != "" {
+		opts = append(opts, option.WithAPIKey(cfg.APIKey))
+	}
+	return &Client{model: cfg.Model, sdk: sdk.Client{Options: opts}, http: &client, includeUsage: cfg.IncludeUsage}, nil
 }
 
 // Complete sends one request and assembles a complete response from SSE events.
@@ -99,25 +114,18 @@ func (c *Client) Complete(ctx context.Context, req agent.ModelRequest, emit func
 	if len(body) > maxWireBytes {
 		return agent.ModelResponse{}, ErrLimit
 	}
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, bytes.NewReader(body))
-	if err != nil {
-		return agent.ModelResponse{}, ErrProtocol
+	guard := &providerio.Guard{Client: c.http}
+	defer guard.Close()
+	var resp *http.Response
+	err = c.sdk.Execute(ctx, http.MethodPost, "chat/completions", body, &resp, option.WithHTTPClient(guard))
+	if ctx.Err() != nil {
+		return agent.ModelResponse{}, ctx.Err()
 	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Accept", "text/event-stream")
-	if c.key != "" {
-		httpReq.Header.Set("Authorization", "Bearer "+c.key)
+	if status := guard.Status(); status != 0 && (status < 200 || status >= 300) {
+		return agent.ModelResponse{}, &HTTPError{StatusCode: status}
 	}
-	resp, err := c.http.Do(httpReq)
-	if err != nil {
-		if ctx.Err() != nil {
-			return agent.ModelResponse{}, ctx.Err()
-		}
+	if err != nil || resp == nil || resp.Body == nil {
 		return agent.ModelResponse{}, ErrTransport
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return agent.ModelResponse{}, &HTTPError{StatusCode: resp.StatusCode}
 	}
 	mediaType, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	if err != nil || mediaType != "text/event-stream" {

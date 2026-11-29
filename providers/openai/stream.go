@@ -1,13 +1,13 @@
 package openai
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"io"
 	"strings"
 
 	agent "github.com/commandoperator/cmdop-go-agent"
+	"github.com/commandoperator/cmdop-go-agent/internal/providerio"
 )
 
 const (
@@ -136,55 +136,35 @@ func (a *accumulator) final() (agent.ModelResponse, error) {
 func readStream(ctx context.Context, body io.Reader, hasTools bool, emit func(string) error) (agent.ModelResponse, error) {
 	a := accumulator{calls: make(map[int]*toolAccumulator), hasTools: hasTools}
 	reader := &io.LimitedReader{R: body, N: maxWireBytes + 1}
-	scanner := bufio.NewScanner(reader)
-	scanner.Buffer(make([]byte, 4096), maxEventBytes)
-	var data strings.Builder
-	event := ""
-	for scanner.Scan() {
+	decoder := providerio.Decoder(reader)
+	defer decoder.Close()
+	for decoder.Next() {
 		if err := ctx.Err(); err != nil {
 			return agent.ModelResponse{}, err
 		}
-		line := scanner.Text()
-		if line == "" {
-			if event == "error" {
-				return agent.ModelResponse{}, ErrRemote
-			}
-			if data.Len() == 0 {
-				event = ""
-				continue
-			}
-			payload := strings.TrimSpace(data.String())
-			if payload == "[DONE]" {
-				if reader.N <= 0 {
-					return agent.ModelResponse{}, ErrLimit
-				}
-				return a.final()
-			}
-			var c chunk
-			if err := json.Unmarshal([]byte(payload), &c); err != nil || len(payload) == 0 || payload[0] != '{' {
-				return agent.ModelResponse{}, ErrProtocol
-			}
-			if err := a.add(c, emit); err != nil {
-				return agent.ModelResponse{}, err
-			}
-			data.Reset()
-			event = ""
+		if reader.N <= 0 || len(decoder.Event().Data) > maxEventBytes {
+			return agent.ModelResponse{}, ErrLimit
+		}
+		frame := decoder.Event()
+		if frame.Type == "error" {
+			return agent.ModelResponse{}, ErrRemote
+		}
+		if len(frame.Data) == 0 {
 			continue
 		}
-		if strings.HasPrefix(line, ":") {
-			continue
+		payload := strings.TrimSpace(string(frame.Data))
+		if payload == "[DONE]" {
+			return a.final()
 		}
-		field, value, _ := strings.Cut(line, ":")
-		value = strings.TrimPrefix(value, " ")
-		switch field {
-		case "event":
-			event = value
-		case "data":
-			if len(value)+1 > maxEventBytes-data.Len() {
-				return agent.ModelResponse{}, ErrLimit
-			}
-			data.WriteString(value)
-			data.WriteByte('\n')
+		var c chunk
+		if len(payload) == 0 || payload[0] != '{' || json.Unmarshal([]byte(payload), &c) != nil {
+			return agent.ModelResponse{}, ErrProtocol
+		}
+		if err := a.add(c, emit); err != nil {
+			return agent.ModelResponse{}, err
+		}
+		if err := ctx.Err(); err != nil {
+			return agent.ModelResponse{}, err
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -193,7 +173,7 @@ func readStream(ctx context.Context, body io.Reader, hasTools bool, emit func(st
 	if reader.N <= 0 {
 		return agent.ModelResponse{}, ErrLimit
 	}
-	if scanner.Err() != nil {
+	if decoder.Err() != nil {
 		return agent.ModelResponse{}, ErrTransport
 	}
 	return agent.ModelResponse{}, ErrIncomplete
