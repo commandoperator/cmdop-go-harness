@@ -86,3 +86,11 @@ a cohesive implementation responsibility, not simply because a file is
 long. Add public packages only for a distinct consumer-facing capability.
 Keep examples and docs aligned with actual tested behavior. See
 [contributing](../CONTRIBUTING.md) and [runtime contracts](runtime.md).
+
+## Provider protocol boundaries
+
+Each adapter owns its wire types, request projection, stream completion
+and native replay semantics. OpenAI Responses separates raw wire records,
+progress validation and SSE consumption; Gemini separates part projection,
+native history and request assembly. Anthropic retains its existing client,
+wire and stream separation. Shared transport policy stays in providerio.
