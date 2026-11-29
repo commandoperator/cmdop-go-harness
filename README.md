@@ -50,6 +50,10 @@ Read the [runtime contracts](docs/runtime.md), [OpenAI-compatible guide](docs/pr
 See [workspace tools](docs/workspace.md) for explicit file access and limitations, [verification](docs/verification.md) for caller-approved checks, and [local conversation archive](docs/conversations.md) for explicit history storage.
 Provider adapters have local HTTP integration tests; live interoperability with individual model services has not yet been verified.
 
+## Embedding
+
+See the [embedding guide](docs/embedding.md) for a complete offline consumer example using the agent, workspace tools and local session archive.
+
 ## Platform verification
 
 Native regression, race, and offline consumer tests use Linux amd64.

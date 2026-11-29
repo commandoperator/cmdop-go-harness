@@ -69,7 +69,7 @@ func TestProductionDependencies(t *testing.T) {
 			return walkErr
 		}
 		if entry.IsDir() {
-			if path != root && (strings.HasPrefix(entry.Name(), ".") || entry.Name() == "dev" || entry.Name() == "vendor" || entry.Name() == "bin" || entry.Name() == "dist") {
+			if path != root && (strings.HasPrefix(entry.Name(), ".") || entry.Name() == "dev" || entry.Name() == "vendor" || entry.Name() == "bin" || entry.Name() == "dist" || entry.Name() == "testdata") {
 				return filepath.SkipDir
 			}
 			return nil

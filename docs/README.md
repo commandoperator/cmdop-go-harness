@@ -21,3 +21,4 @@ See the [changelog](../CHANGELOG.md) and [license](../LICENSE).
 
 Local context budgeting is described in [runtime contracts](runtime.md#context-budgeting).
 Additional provider adapters and lossless MCP structured results are future work. Guides follow working examples.
+- [Embedding guide](embedding.md): compose public runtime, workspace and archive packages in an external application.
