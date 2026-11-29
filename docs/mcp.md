@@ -57,7 +57,7 @@ authorizes sharing it with the selected model.
 Inbound SDK frames are capped at 1 MiB; at most 64 text blocks and 32 KiB
 of text are accepted, also subject to the runtime's 64 KiB encoded result
 limit. SDK connection I/O may have its own internal lifecycle; no hard
-resource isolation or remote execution sandbox is provided. Remote discovery review and structured results are future slices.
+resource isolation or remote execution sandbox is provided. Lossless structured results are a future slice.
 Native Linux tests use synthetic local peers; no live server has been tested.
 
 ## Streamable HTTP
@@ -88,3 +88,42 @@ are not supported. Requests must finish within configured deadlines and
 HTTP transport timeouts; this subset does not deliver live progress or
 support indefinitely open or interactive streams. A canceled or failed
 call may already have produced remote effects. No automatic tool replay.
+
+## Separate discovery catalog
+
+Discovery is an explicit, one-shot metadata review operation. It opens and
+closes its own connection, not the executable Client:
+
+```go
+catalog, err := mcp.DiscoverHTTP(ctx, mcp.HTTPConfig{
+    Endpoint: "https://mcp.example.com/mcp",
+    BearerToken: token,
+}, mcp.DiscoveryConfig{
+    ProtocolVersion: "2026-07-28",
+    MaxPages: 4, MaxTools: 64,
+})
+// Check err and catalog.Complete; display names/descriptions as untrusted data.
+```
+
+DiscoverIO accepts an already-open independent duplex stream with the same
+ownership policy as ConnectIO. Neither API returns an executable client,
+remote schemas, annotations, opaque cursors or bindings. The SDK may round
+numbers in decoded schemas and cache tool definitions that affect HTTP
+headers; separating discovery from execution avoids importing those cached
+definitions into the execution connection. Construct reviewed bindings with
+independently verified exact local schemas, not the returned catalog.
+Modern HTTP tools that require server-annotated Mcp-Param-* headers for
+supplied arguments are not supported by these execution bindings; strict
+servers can reject such calls. The adapter does not infer header authority
+from discovery.
+
+Default bounds: 15 seconds total cooperative connect/list timeout, four
+pages, 64 tools. Maximums: two minutes, eight pages, 128 tools; 1 KiB
+continuation, 2 KiB per description, 32 KiB aggregate name/description bytes.
+A page/tool budget stop returns Complete=false; no continuation token is
+exposed. Repeated or invalid cursors, duplicate/invalid names, invalid
+metadata, cancellation and remote errors fail without returning a partial
+catalog. Complete means pagination ended within bounds on SDK-visible
+tools, not proof of an exhaustive or stable server inventory: the SDK may
+filter invalid definitions. Descriptions are untrusted display data, never
+model instructions or authorization. SDK teardown may take additional time.

@@ -124,8 +124,12 @@ func ConnectIO(ctx context.Context, stream io.ReadWriteCloser, cfg Config) (*Cli
 	return c, err
 }
 
+func supportedVersion(version string) bool {
+	return version == "2025-11-25" || version == "2026-07-28"
+}
+
 func prepareClient(ctx context.Context, cfg Config) (*Client, time.Duration, error) {
-	if (cfg.ProtocolVersion != "2025-11-25" && cfg.ProtocolVersion != "2026-07-28") || len(cfg.Bindings) == 0 || len(cfg.Bindings) > maxBindings {
+	if !supportedVersion(cfg.ProtocolVersion) || len(cfg.Bindings) == 0 || len(cfg.Bindings) > maxBindings {
 		return nil, 0, ErrConfig
 	}
 	connectTimeout, ok := timeout(cfg.ConnectTimeout, 15*time.Second)
@@ -162,13 +166,22 @@ func prepareClient(ctx context.Context, cfg Config) (*Client, time.Duration, err
 }
 
 func connectClient(ctx context.Context, c *Client, transport sdk.Transport, version string, connectTimeout time.Duration) (*Client, error) {
+	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+	defer cancel()
+	cs, err := connectSession(ctx, transport, version)
+	if err != nil {
+		return nil, err
+	}
+	c.session = cs
+	return c, nil
+}
+
+func connectSession(ctx context.Context, transport sdk.Transport, version string) (*sdk.ClientSession, error) {
 	s := sdk.NewClient(&sdk.Implementation{Name: "cmdop-go-agent", Version: "development"}, &sdk.ClientOptions{
 		Logger:         slog.New(slog.DiscardHandler),
 		Capabilities:   &sdk.ClientCapabilities{},
 		MultiRoundTrip: &sdk.MultiRoundTripOptions{Disabled: true},
 	})
-	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
-	defer cancel()
 	cs, err := s.Connect(ctx, transport, &sdk.ClientSessionOptions{ProtocolVersion: version})
 	if err != nil {
 		if ctx.Err() != nil {
@@ -185,8 +198,7 @@ func connectClient(ctx context.Context, c *Client, transport sdk.Transport, vers
 		_ = cs.Close()
 		return nil, ctx.Err()
 	}
-	c.session = cs
-	return c, nil
+	return cs, nil
 }
 
 // Tools returns a separate slice of the fixed, approved bindings.
