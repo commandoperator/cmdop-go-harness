@@ -11,7 +11,7 @@ An embeddable AI agent runtime for Go. Bring your own model and tools.
 - Streaming text, cancellation and per-step reported token usage
 - Optional OpenAI-compatible Chat Completions and native Anthropic Messages adapters
 - Optional bounded workspace text-file tools with content revisions
-- Standard-library-only implementation
+- JSON Schema validation for typed tool inputs
 
 ## Try the offline example
 

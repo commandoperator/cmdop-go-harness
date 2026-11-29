@@ -16,10 +16,24 @@ than silently retried. This prototype has no durable store or automatic
 side-effect recovery.
 
 Tools are caller-owned operations. Arguments must be a JSON object with a
-maximum encoded size of 64 KiB. Struct decoding rejects unknown fields and
-type mismatches. Duplicate JSON object members, excess nesting and missing top-level required
-members are rejected. The schema is not yet fully enforced: handlers must
-validate remaining constraints, semantics and authority. Successful values are JSON-encoded (64 KiB maximum);
+maximum encoded size of 64 KiB. NewTool compiles the caller-supplied object
+schema once using jsonschema/v6 and validates each input before typed decoding.
+The default schema dialect is Draft 2020-12; references may resolve within the
+provided schema and bundled standard metaschemas, never through external files
+or the network. Format and content assertions follow the validator's default
+vocabulary behavior; schemas are trusted application configuration, not model
+input. Validation is synchronous and does not promise a hard CPU deadline for
+arbitrarily complex schemas.
+
+The JSON guard rejects invalid UTF-8, duplicate or case-fold-colliding object
+members, nesting beyond 64 levels, more than 8192 JSON tokens, and numeric
+literals exceeding 128 bytes or an exponent outside -512 to +512. Schema
+validation preserves exact JSON numbers. Typed decoding additionally rejects
+unknown struct fields and type mismatches; untyped Go values receive json.Number
+rather than float64. Prefer closed schemas (additionalProperties: false) for
+typed objects, since Go struct field matching is case-insensitive. Handlers must
+still validate semantics, post-decode invariants and authority. Schema validity
+is not permission to execute. Successful values are JSON-encoded (64 KiB maximum);
 errors are generic in model-facing results, except explicit short ToolFailure messages.
 Tool authors must not include secrets or raw filesystem/remote errors in these messages.
 Return no secrets as tool output.

@@ -32,7 +32,8 @@ type ToolCall struct {
 	Arguments string
 }
 
-// ToolSpec describes a tool to a model. InputSchema is a JSON Schema object.
+// ToolSpec describes a tool to a model. InputSchema is a caller-owned JSON
+// Schema with root type object; NewTool compiles and enforces it.
 type ToolSpec struct {
 	Name        string
 	Description string

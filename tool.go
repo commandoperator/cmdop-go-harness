@@ -47,19 +47,19 @@ func toolFailureMessage(err error) string {
 
 // NewTool builds a typed operation with an explicit model-facing input schema.
 // JSON arguments must be an object; struct decoding rejects unknown fields.
-// Top-level required members are checked; the handler remains responsible
-// for other schema constraints and semantic validation.
+// The caller-owned JSON Schema is compiled once and checked before typed
+// decoding. Handlers remain responsible for semantic validation and authority.
 // Handler errors are not exposed verbatim unless explicitly marked ToolFailure.
 func NewTool[In, Out any](spec ToolSpec, handler func(context.Context, In) (Out, error)) (Tool, error) {
 	if !toolNamePattern.MatchString(spec.Name) || strings.TrimSpace(spec.Description) == "" {
 		return Tool{}, errors.New("agent: invalid tool name or empty description")
 	}
-	var schema struct {
-		Type     string   `json:"type"`
-		Required []string `json:"required"`
+	if len(spec.InputSchema) > maxToolBytes {
+		return Tool{}, errors.New("agent: tool input schema exceeds size limit")
 	}
-	if len(spec.InputSchema) > maxToolBytes || json.Unmarshal(spec.InputSchema, &schema) != nil || !uniqueJSON(string(spec.InputSchema)) || schema.Type != "object" {
-		return Tool{}, errors.New("agent: tool input schema must declare an object")
+	schema, err := compileToolSchema(string(spec.InputSchema))
+	if err != nil {
+		return Tool{}, err
 	}
 	if handler == nil {
 		return Tool{}, errors.New("agent: nil tool handler")
@@ -72,25 +72,21 @@ func NewTool[In, Out any](spec ToolSpec, handler func(context.Context, In) (Out,
 				return "tool arguments exceed size limit", true
 			}
 			raw = strings.TrimSpace(raw)
-			if len(raw) == 0 || raw[0] != '{' || !json.Valid([]byte(raw)) || !uniqueJSON(raw) {
+			if len(raw) == 0 || raw[0] != '{' || !boundedToolJSON(raw) {
 				return "invalid tool arguments: expected a JSON object", true
 			}
 			if ctx.Err() != nil {
 				return "tool execution canceled", true
 			}
-			if len(schema.Required) != 0 {
-				var fields map[string]json.RawMessage
-				if err := json.Unmarshal([]byte(raw), &fields); err != nil {
-					return "invalid tool arguments", true
-				}
-				for _, name := range schema.Required {
-					if _, ok := fields[name]; !ok {
-						return "invalid tool arguments: required field missing", true
-					}
-				}
+			if !validateToolArguments(schema, raw) {
+				return "invalid tool arguments: input does not match the tool schema", true
+			}
+			if ctx.Err() != nil {
+				return "tool execution canceled", true
 			}
 			var in In
 			dec := json.NewDecoder(strings.NewReader(raw))
+			dec.UseNumber()
 			dec.DisallowUnknownFields()
 			if err := dec.Decode(&in); err != nil {
 				return "invalid tool arguments: fields or types do not match", true
