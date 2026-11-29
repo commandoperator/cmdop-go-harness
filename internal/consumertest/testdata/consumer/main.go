@@ -108,6 +108,9 @@ func run() error {
 	if len(record.Messages) < 3 || record.Messages[len(record.Messages)-2].Role != agent.RoleTool {
 		return errors.New("tool execution history was not persisted")
 	}
+	if err := runProviderAdapters(); err != nil {
+		return err
+	}
 
 	fmt.Println("external consumer contract: PASS")
 	return nil

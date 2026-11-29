@@ -18,19 +18,34 @@ func TestExternalConsumerModule(t *testing.T) {
 		t.Fatal("cannot locate consumer test")
 	}
 	moduleRoot := filepath.Clean(filepath.Join(filepath.Dir(thisFile), "..", ".."))
-	fixture := filepath.Join(filepath.Dir(thisFile), "testdata", "consumer", "main.go")
-
-	source, err := os.ReadFile(fixture)
+	fixtureDir := filepath.Join(filepath.Dir(thisFile), "testdata", "consumer")
+	entries, err := os.ReadDir(fixtureDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(source), moduleRoot+"/internal/") || strings.Contains(string(source), `"github.com/commandoperator/cmdop-go-agent/internal/`) {
-		t.Fatal("consumer fixture imports a private package")
-	}
 
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "main.go"), source, 0600); err != nil {
-		t.Fatal(err)
+	mainFound := false
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") {
+			continue
+		}
+		source, err := os.ReadFile(filepath.Join(fixtureDir, entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(source), moduleRoot+"/internal/") || strings.Contains(string(source), `"github.com/commandoperator/cmdop-go-agent/internal/`) {
+			t.Fatalf("consumer fixture %s imports a private package", entry.Name())
+		}
+		if entry.Name() == "main.go" {
+			mainFound = true
+		}
+		if err := os.WriteFile(filepath.Join(dir, entry.Name()), source, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !mainFound {
+		t.Fatal("consumer fixture has no main.go")
 	}
 	goMod := "module example.com/cmdop-external-consumer\n\ngo 1.26.0\n\nrequire github.com/commandoperator/cmdop-go-agent v0.0.0\n\nreplace github.com/commandoperator/cmdop-go-agent => " + filepath.ToSlash(moduleRoot) + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(goMod), 0600); err != nil {
