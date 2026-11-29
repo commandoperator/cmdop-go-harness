@@ -113,3 +113,10 @@ authorize indexing. Embedded NULs in the indexed text copy become
 spaces. Indexes are not encrypted or securely erased on deletion.
 Use only trusted local archives; search results are observations of
 the index, not a separate proof of record integrity.
+
+## Implementation boundaries
+
+The session package owns its public archive contract and record/index
+transactions. Private helpers in the session subtree isolate SQLite
+file opening and versioned record encoding. This does not introduce a
+new public storage interface or a database format change.

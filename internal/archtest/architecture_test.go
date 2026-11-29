@@ -13,20 +13,22 @@ import (
 const module = "github.com/commandoperator/cmdop-go-agent"
 
 var productionEdges = map[string][]string{
-	".":                      {"internal/nativepayload", "internal/toolcall"},
-	"context":                {"."},
-	"mcp":                    {"."},
-	"providers/anthropic":    {".", "internal/providerio"},
-	"providers/gemini":       {".", "internal/providerio"},
-	"providers/openai":       {".", "internal/providerio"},
-	"session":                {"."},
-	"skills":                 {"workspace"},
-	"subagents":              {"."},
-	"tools/verify":           {"."},
-	"workspace":              {"."},
-	"internal/toolcall":      {},
-	"internal/nativepayload": {},
-	"internal/providerio":    {},
+	".":                            {"internal/nativepayload", "internal/toolcall"},
+	"context":                      {"."},
+	"mcp":                          {"."},
+	"providers/anthropic":          {".", "internal/providerio"},
+	"providers/gemini":             {".", "internal/providerio"},
+	"providers/openai":             {".", "internal/providerio"},
+	"session":                      {".", "session/internal/recordcodec", "session/internal/sqlitefile"},
+	"session/internal/recordcodec": {"."},
+	"session/internal/sqlitefile":  {},
+	"skills":                       {"workspace"},
+	"subagents":                    {"."},
+	"tools/verify":                 {"."},
+	"workspace":                    {"."},
+	"internal/toolcall":            {},
+	"internal/nativepayload":       {},
+	"internal/providerio":          {},
 }
 
 func TestProductionDependencies(t *testing.T) {
@@ -96,7 +98,7 @@ func allowedImport(from, name string) bool {
 	}
 	if strings.HasPrefix(from, "examples/") {
 		_, known := productionEdges[target]
-		return known && !strings.HasPrefix(target, "internal/")
+		return known && !strings.HasPrefix(target, "internal/") && !strings.Contains(target, "/internal/")
 	}
 	for _, allowed := range productionEdges[from] {
 		if target == allowed {
@@ -121,6 +123,11 @@ func TestDependencyPolicy(t *testing.T) {
 		{"providers/openai", module + "/internal/providerio", true},
 		{"examples/basic", module, true},
 		{"examples/basic", module + "/internal/toolcall", false},
+		{"examples/archive", module + "/session/internal/recordcodec", false},
+		{"session", module + "/session/internal/sqlitefile", true},
+		{"session/internal/recordcodec", module, true},
+		{"session/internal/recordcodec", module + "/session", false},
+		{"session/internal/sqlitefile", module, false},
 	} {
 		if got := allowedImport(tc.from, tc.path); got != tc.want {
 			t.Errorf("%s -> %s: got %v want %v", tc.from, tc.path, got, tc.want)

@@ -26,6 +26,9 @@ explicitly. Private implementation packages are not public APIs.
 │   └── openai/
 ├── context/                   # Context budgeting
 ├── session/                   # Local conversation persistence
+│   └── internal/
+│       ├── recordcodec/       # Versioned record encoding
+│       └── sqlitefile/        # SQLite file and connection policy
 ├── workspace/                 # Explicit file capabilities
 ├── mcp/                       # Explicit MCP integration
 ├── skills/                    # Reviewed local skills
@@ -51,12 +54,17 @@ providers -> agent + internal/providerio
 context, session, workspace, mcp, subagents, tools/verify -> agent
 skills -> workspace
 agent -> internal/toolcall + internal/nativepayload
-private support packages -> stdlib / approved external libraries
+session -> session/internal/recordcodec + session/internal/sqlitefile
+session/internal/recordcodec -> agent
+private root helpers -> stdlib / approved external libraries
 ```
 
 The root must not import optional capability packages or third-party SDKs
-directly. Private support packages must not import the root or optional
-public packages. Provider-specific request/response interpretation stays
+directly. Root-private helpers must not import the root or optional public packages.
+Domain-private helpers may depend on the root contracts only through an
+explicitly reviewed edge; they must not depend on their owning public
+package. Go internal import rules also restrict the session helpers to
+the session subtree. Provider-specific request/response interpretation stays
 in its owning adapter. A new cross-package edge or production package
 requires updating the explicit architecture test and reviewing its
 authority and dependency implications.
