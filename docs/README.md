@@ -11,5 +11,5 @@ published yet.
 - [Gemini Developer API](providers/gemini.md): text, direct functions and native signatures.
 - [Workspace tools](workspace.md): opt-in bounded text-file access.
 
-Durable storage, workspace search and verification, MCP and additional provider adapters
+Durable storage, workspace verification, MCP and additional provider adapters
 are future work. Guides follow working examples.

@@ -55,7 +55,7 @@ func TestReadOnlyAndClose(t *testing.T) {
 	}
 	tools, err := w.Tools()
 	must(t, err)
-	if len(tools) != 1 {
+	if len(tools) != 3 {
 		t.Fatalf("read-only tools: %d", len(tools))
 	}
 	_, err = w.Create(ctx, "b", "new")
@@ -247,7 +247,7 @@ func TestToolsEndToEnd(t *testing.T) {
 	seed(t, dir, "a.txt", "one")
 	tools, err := w.Tools()
 	must(t, err)
-	if len(tools) != 4 {
+	if len(tools) != 6 {
 		t.Fatalf("tools=%d", len(tools))
 	}
 	step := 0

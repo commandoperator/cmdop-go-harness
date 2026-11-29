@@ -10,7 +10,7 @@ An embeddable AI agent runtime for Go. Bring your own model and tools.
 - Typed custom tools, bounded execution and conversation history
 - Streaming text, cancellation and per-step reported token usage
 - Optional OpenAI-compatible Chat Completions, OpenAI Responses (stateless text/function and experimental native-history subset), and native Anthropic Messages and Gemini Developer API adapters
-- Optional bounded workspace text-file tools with content revisions
+- Optional bounded workspace discovery, text search and file tools with content revisions
 - JSON Schema validation for typed tool inputs
 
 ## Try the offline example
@@ -41,6 +41,6 @@ go vet ./...
 go test -race ./...
 ```
 
-Durable sessions, workspace search and verification, more providers and MCP integrations are planned. This library does not require a CMDOP account or server.
+Durable sessions, workspace verification, more providers and MCP integrations are planned. This library does not require a CMDOP account or server.
 
 Related project: [CMDOP](https://cmdop.ai).

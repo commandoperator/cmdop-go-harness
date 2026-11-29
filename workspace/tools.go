@@ -30,7 +30,27 @@ func (w *Workspace) Tools() ([]agent.Tool, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := []agent.Tool{read}
+	list, err := agent.NewTool(agent.ToolSpec{
+		Name: "list_files", Description: "List files and directories inside the workspace. Optional glob relative to path, recursive traversal and result limit. Inspect coverage and truncation in stats.",
+		InputSchema: json.RawMessage("{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"glob\":{\"type\":\"string\"},\"recursive\":{\"type\":\"boolean\"},\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":200}},\"additionalProperties\":false}"),
+	}, func(ctx context.Context, in ListOptions) (ListResult, error) {
+		r, e := w.List(ctx, in)
+		return r, safeFailure(e)
+	})
+	if err != nil {
+		return nil, err
+	}
+	search, err := agent.NewTool(agent.ToolSpec{
+		Name: "search_files", Description: "Search complete bounded text files under a workspace directory, optionally by glob and RE2 regex. Returns first match per line, byte column, excerpt and coverage stats; re-read before editing.",
+		InputSchema: json.RawMessage("{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"glob\":{\"type\":\"string\"},\"query\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":256},\"regex\":{\"type\":\"boolean\"},\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":200}},\"required\":[\"query\"],\"additionalProperties\":false}"),
+	}, func(ctx context.Context, in SearchOptions) (SearchResult, error) {
+		r, e := w.Search(ctx, in)
+		return r, safeFailure(e)
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := []agent.Tool{read, list, search}
 	if !w.writable {
 		return out, nil
 	}
@@ -92,7 +112,7 @@ func safeFailure(err error) error {
 	if err == nil {
 		return nil
 	}
-	for _, safe := range []error{ErrPath, ErrReadOnly, ErrNotRegular, ErrTooLarge, ErrText, ErrRevision, ErrExists, ErrMissing, ErrIO, ErrClosed, ErrMatch, ErrLineEnding, context.Canceled, context.DeadlineExceeded} {
+	for _, safe := range []error{ErrPath, ErrReadOnly, ErrNotRegular, ErrTooLarge, ErrText, ErrRevision, ErrExists, ErrMissing, ErrIO, ErrClosed, ErrMatch, ErrLineEnding, ErrPattern, ErrDiscoveryLimit, ErrQuery, context.Canceled, context.DeadlineExceeded} {
 		if errors.Is(err, safe) {
 			return &agent.ToolFailure{Message: safe.Error()}
 		}
