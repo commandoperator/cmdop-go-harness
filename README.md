@@ -2,7 +2,7 @@
 
 An embeddable AI agent runtime for Go. Bring your own model and tools.
 
-**Development preview.** The API is not stable yet. No tagged release or open-source license has been published.
+**v0.1.0 — early release.** MIT-licensed; APIs may change before v1.0.
 
 ## What works
 
@@ -19,12 +19,21 @@ An embeddable AI agent runtime for Go. Bring your own model and tools.
 - Optional bounded local SKILL.md catalog and explicit revision-matched activation
 - Optional synchronous child-agent delegation with separate tools and reservation budgets
 
-## Try the offline example
+## Install
 
 Requires Go 1.26.
 
 ```sh
-git clone https://github.com/commandoperator/cmdop-go-agent.git
+go get github.com/commandoperator/cmdop-go-agent@v0.1.0
+```
+
+See the [release notes](CHANGELOG.md), [MIT license](LICENSE), and
+[third-party notices](THIRD_PARTY_NOTICES.md).
+
+## Try the offline example
+
+```sh
+git clone --branch v0.1.0 https://github.com/commandoperator/cmdop-go-agent.git
 cd cmdop-go-agent
 go run ./examples/basic
 ```
@@ -38,6 +47,12 @@ Tool result: 5
 Read the [runtime contracts](docs/runtime.md), [OpenAI-compatible guide](docs/providers/openai.md) and [Anthropic guide](docs/providers/anthropic.md), and [Responses guide](docs/providers/responses.md), and [Gemini guide](docs/providers/gemini.md).
 See [workspace tools](docs/workspace.md) for explicit file access and limitations, [verification](docs/verification.md) for caller-approved checks, and [local conversation archive](docs/conversations.md) for explicit history storage.
 Provider adapters have local HTTP integration tests; live interoperability with individual model services has not yet been verified.
+
+## Platform verification
+
+Native regression, race, and offline consumer tests use Linux amd64.
+CGO-free compilation is checked for Linux, macOS, and Windows on amd64
+and arm64. Cross-compilation does not establish native runtime behavior.
 
 ## Development
 

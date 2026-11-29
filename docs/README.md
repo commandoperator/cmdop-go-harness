@@ -1,7 +1,7 @@
 # CMDOP Go Agent documentation
 
-Development preview: a Go-native library for model-driven tools. No version is
-published yet.
+v0.1.0: an early MIT-licensed Go-native library for model-driven tools.
+See the [changelog](../CHANGELOG.md) and [license](../LICENSE).
 
 - [Quickstart](../examples/basic/main.go): offline typed-tool example.
 - [Runtime contracts](runtime.md): model, tools, history, cancellation and limits.
