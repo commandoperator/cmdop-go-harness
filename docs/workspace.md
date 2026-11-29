@@ -105,5 +105,6 @@ The caller chooses which tools to register; Tools now includes discovery
 and search for read-only workspaces. The existing trusted-directory
 requirement still applies. No subprocesses or external search service.
 
-Multi-edit, other encodings, execution backends and automatic verification
-are not part of this slice.
+For explicitly configured project checks and a final success gate, see
+[verification](verification.md). Multi-edit, other encodings and filesystem
+sandboxing remain outside this package.

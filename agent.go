@@ -20,18 +20,19 @@ var (
 // A run owns its conversation; concurrent runs require concurrency-safe
 // implementations of the supplied model and tool handlers.
 type Agent struct {
-	model        Model
-	tools        map[string]Tool
-	specs        []ToolSpec
-	maxSteps     int
-	maxToolCalls int
-	nativeFormat string
+	model         Model
+	tools         map[string]Tool
+	specs         []ToolSpec
+	maxSteps      int
+	maxToolCalls  int
+	nativeFormat  string
+	finalVerifier Verifier
 }
 
 // New constructs an agent without discovering credentials, starting processes,
 // accessing the filesystem, or registering implicit tools.
 func New(cfg Config) (*Agent, error) {
-	if nilModel(cfg.Model) {
+	if nilCapability(cfg.Model) {
 		return nil, errors.New("agent: model is required")
 	}
 	if cfg.MaxSteps < 0 || cfg.MaxToolCalls < 0 {
@@ -43,7 +44,10 @@ func New(cfg Config) (*Agent, error) {
 	if cfg.MaxToolCalls == 0 {
 		cfg.MaxToolCalls = 32
 	}
-	a := &Agent{model: cfg.Model, tools: make(map[string]Tool), maxSteps: cfg.MaxSteps, maxToolCalls: cfg.MaxToolCalls}
+	if cfg.FinalVerifier != nil && nilCapability(cfg.FinalVerifier) {
+		return nil, errors.New("agent: invalid final verifier")
+	}
+	a := &Agent{model: cfg.Model, tools: make(map[string]Tool), maxSteps: cfg.MaxSteps, maxToolCalls: cfg.MaxToolCalls, finalVerifier: cfg.FinalVerifier}
 	if native, ok := cfg.Model.(NativeHistoryModel); ok {
 		a.nativeFormat = native.NativeHistoryFormat()
 		if a.nativeFormat != "" && !validNativeFormat(a.nativeFormat) {
@@ -143,6 +147,27 @@ func (a *Agent) Run(ctx context.Context, req Request) (Result, error) {
 		})
 		if len(response.ToolCalls) == 0 {
 			result.Text = response.Text
+			if a.finalVerifier != nil {
+				if err := ctx.Err(); err != nil {
+					return result, err
+				}
+				report, err := a.finalVerifier.Verify(ctx)
+				if validVerification(report) {
+					result.Verification = cloneVerification(report)
+				}
+				if ctx.Err() != nil {
+					return result, ctx.Err()
+				}
+				if err != nil {
+					return result, ErrVerificationUnavailable
+				}
+				if result.Verification == nil {
+					return result, ErrInvalidVerification
+				}
+				if !result.Verification.Passed() {
+					return result, ErrVerificationFailed
+				}
+			}
 			return result, nil
 		}
 		for _, call := range response.ToolCalls {
@@ -165,7 +190,7 @@ func (a *Agent) Run(ctx context.Context, req Request) (Result, error) {
 	return result, ErrStepLimit
 }
 
-func nilModel(m Model) bool {
+func nilCapability(m any) bool {
 	if m == nil {
 		return true
 	}

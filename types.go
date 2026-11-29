@@ -95,10 +95,13 @@ type Event struct {
 
 // Config defines an agent. Only explicitly supplied tools can be invoked.
 type Config struct {
-	Model        Model
-	Tools        []Tool
-	MaxSteps     int // Zero selects the default of eight model calls.
-	MaxToolCalls int // Zero selects the default of 32 tool calls per run.
+	Model Model
+	Tools []Tool
+	// FinalVerifier optionally runs after the model's final response. A run
+	// succeeds only if its evidence passes. It is explicitly caller-owned.
+	FinalVerifier Verifier
+	MaxSteps      int // Zero selects the default of eight model calls.
+	MaxToolCalls  int // Zero selects the default of 32 tool calls per run.
 }
 
 // Request starts a turn, optionally continuing a complete conversation.
@@ -113,9 +116,10 @@ type Request struct {
 // Result retains messages even when a run stops with an error. Partial history
 // is diagnostic evidence, not a guarantee that retrying a tool is safe.
 type Result struct {
-	Text      string
-	Messages  []Message
-	Steps     int
-	ToolCalls int
-	Usage     []StepUsage // Only steps with reported usage; missing steps are unknown.
+	Text         string
+	Messages     []Message
+	Steps        int
+	ToolCalls    int
+	Usage        []StepUsage         // Only steps with reported usage; missing steps are unknown.
+	Verification *VerificationReport // Nil when no final gate returned valid evidence.
 }

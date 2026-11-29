@@ -64,4 +64,12 @@ only with concurrency-safe models and tool implementations.
 Optional provider adapters implement Model. Result.Usage records only token
 counts reported by a successful model response, associated with its step.
 Optional [workspace tools](workspace.md) provide a bounded file-access API.
+An optional FinalVerifier runs once after a valid final assistant response,
+including text-only turns. It is not invoked after an earlier run failure.
+A valid report is copied into Result.Verification. Non-passing, unavailable
+or malformed evidence produces a distinct run error; final text and prior
+effects remain diagnostic evidence, not a successful result. The verifier
+must honor cancellation. No retry, rollback or automatic corrective model
+turn occurs. Verification may itself have effects and does not prove the
+workspace is immutable. See [verification](verification.md).
 No OS sandbox, general permission system or persistent state is included. Only register operations that the caller authorizes.

@@ -10,6 +10,7 @@ published yet.
 - [Anthropic Messages adapter](providers/anthropic.md): native streaming and client tools.
 - [Gemini Developer API](providers/gemini.md): text, direct functions and native signatures.
 - [Workspace tools](workspace.md): opt-in bounded text-file access.
+- [Verification](verification.md): explicit checks and optional final gate.
 
-Durable storage, workspace verification, MCP and additional provider adapters
+Durable storage, MCP and additional provider adapters
 are future work. Guides follow working examples.
