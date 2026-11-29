@@ -17,6 +17,7 @@ An embeddable AI agent runtime for Go. Bring your own model and tools.
 - Optional reviewed MCP tool bindings over caller-owned streams or bounded Streamable HTTP, plus a separate metadata-only discovery catalog
 - Optional offline text token counting and complete-turn context selection
 - Optional bounded local SKILL.md catalog and explicit revision-matched activation
+- Optional synchronous child-agent delegation with separate tools and reservation budgets
 
 ## Try the offline example
 
@@ -46,6 +47,6 @@ go vet ./...
 go test -race ./...
 ```
 
-More providers, lossless MCP structured results and delegation are planned. This library does not require a CMDOP account or server.
+More providers and lossless MCP structured results are planned. This library does not require a CMDOP account or server.
 
 Related project: [CMDOP](https://cmdop.ai).

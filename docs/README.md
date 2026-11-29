@@ -16,6 +16,7 @@ published yet.
 - [MCP tool bindings](mcp.md): caller-reviewed tools over duplex streams and HTTP; isolated discovery.
 
 - [Local skills](skills.md): bounded metadata catalog and explicit activation.
+- [Child-agent delegation](subagents.md): independent child turns and explicit budgets.
 
 Local context budgeting is described in [runtime contracts](runtime.md#context-budgeting).
-Delegation and additional provider adapters are future work. Guides follow working examples.
+Additional provider adapters and lossless MCP structured results are future work. Guides follow working examples.
