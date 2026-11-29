@@ -63,6 +63,7 @@ var externalImports = map[string][]string{
 func TestProductionDependencies(t *testing.T) {
 	root := filepath.Join("..", "..")
 	seen := make(map[string]bool)
+	usedExternal := make(map[string]map[string]bool)
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -99,6 +100,13 @@ func TestProductionDependencies(t *testing.T) {
 			if !allowedImport(dir, name) {
 				t.Errorf("%s: dependency %q violates package boundary", path, name)
 			}
+			first, _, _ := strings.Cut(name, "/")
+			if strings.Contains(first, ".") && !strings.HasPrefix(name, module) {
+				if usedExternal[dir] == nil {
+					usedExternal[dir] = make(map[string]bool)
+				}
+				usedExternal[dir][name] = true
+			}
 		}
 		return nil
 	})
@@ -108,6 +116,16 @@ func TestProductionDependencies(t *testing.T) {
 	for dir := range productionEdges {
 		if !seen[dir] {
 			t.Errorf("declared package %q not found", dir)
+		}
+	}
+	for dir, imports := range externalImports {
+		if !seen[dir] {
+			t.Errorf("external import policy has unknown package %q", dir)
+		}
+		for _, name := range imports {
+			if !usedExternal[dir][name] {
+				t.Errorf("stale external import allowance: %s -> %s", dir, name)
+			}
 		}
 	}
 }
