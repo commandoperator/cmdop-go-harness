@@ -8,6 +8,7 @@ published yet.
 - [OpenAI-compatible adapter](providers/openai.md): streaming setup and supported subset.
 - [OpenAI Responses adapter](providers/responses.md): stateless text and client functions.
 - [Anthropic Messages adapter](providers/anthropic.md): native streaming and client tools.
+- [Gemini Developer API](providers/gemini.md): text, direct functions and native signatures.
 - [Workspace tools](workspace.md): opt-in bounded text-file access.
 
 Durable storage, workspace search and verification, MCP and additional provider adapters
