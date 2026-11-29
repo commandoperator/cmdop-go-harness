@@ -111,6 +111,9 @@ func run() error {
 	if err := runProviderAdapters(); err != nil {
 		return err
 	}
+	if err := runExternalProviderToolCycles(); err != nil {
+		return err
+	}
 
 	fmt.Println("external consumer contract: PASS")
 	return nil
