@@ -21,19 +21,34 @@ type responseCaller struct {
 	Type string `json:"type"`
 }
 type responseItem struct {
-	ID        string          `json:"id"`
-	Type      string          `json:"type"`
-	Status    string          `json:"status"`
-	Role      string          `json:"role"`
-	Phase     string          `json:"phase"`
-	Content   []responsePart  `json:"content"`
-	CallID    string          `json:"call_id"`
-	Name      string          `json:"name"`
-	Arguments *string         `json:"arguments"`
-	Async     bool            `json:"async"`
-	Namespace string          `json:"namespace"`
-	Caller    *responseCaller `json:"caller"`
+	ID               string            `json:"id"`
+	Type             string            `json:"type"`
+	Status           string            `json:"status"`
+	Role             string            `json:"role"`
+	Phase            string            `json:"phase"`
+	Content          []responsePart    `json:"content"`
+	CallID           string            `json:"call_id"`
+	Name             string            `json:"name"`
+	Arguments        *string           `json:"arguments"`
+	Async            bool              `json:"async"`
+	Namespace        string            `json:"namespace"`
+	Caller           *responseCaller   `json:"caller"`
+	EncryptedContent string            `json:"encrypted_content"`
+	Summary          []json.RawMessage `json:"summary"`
+	raw              json.RawMessage
 }
+
+func (it *responseItem) UnmarshalJSON(data []byte) error {
+	type alias responseItem
+	var v alias
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	*it = responseItem(v)
+	it.raw = append(json.RawMessage(nil), data...)
+	return nil
+}
+
 type responseUsage struct {
 	Input  *int64 `json:"input_tokens"`
 	Output *int64 `json:"output_tokens"`
@@ -69,6 +84,7 @@ type itemProgress struct {
 	parts          []*partProgress
 	args           strings.Builder
 	argsDone, done bool
+	final          *responseItem
 }
 type responseProgress struct {
 	id               string
@@ -77,6 +93,7 @@ type responseProgress struct {
 	itemIDs, callIDs map[string]bool
 	seenTool         bool
 	textBytes        int
+	native           bool
 }
 
 const maxResponseItems = 256
@@ -114,14 +131,18 @@ func (a *responseProgress) emitText(p *partProgress, s string, emit func(string)
 	}
 	return nil
 }
-func supportedItem(it responseItem) error {
+func supportedItem(it responseItem, native bool) error {
 	switch it.Type {
 	case "message":
-		if it.Role != "assistant" || it.Phase != "" {
+		if it.Role != "assistant" || (it.Phase != "" && (!native || (it.Phase != "commentary" && it.Phase != "final_answer"))) {
 			return ErrUnsupported
 		}
 	case "function_call":
 		if it.Async || it.Namespace != "" || (it.Caller != nil && it.Caller.Type != "direct") {
+			return ErrUnsupported
+		}
+	case "reasoning":
+		if !native || len(it.Summary) != 0 || len(it.Content) != 0 {
 			return ErrUnsupported
 		}
 	default:
@@ -130,14 +151,21 @@ func supportedItem(it responseItem) error {
 	return nil
 }
 func (a *responseProgress) checkItem(it *itemProgress, final responseItem) error {
-	if err := supportedItem(final); err != nil {
+	if err := supportedItem(final, a.native); err != nil {
 		return err
 	}
-	if final.ID != it.start.ID || final.Type != it.start.Type || final.Status != "completed" {
+	if final.ID != it.start.ID || final.Type != it.start.Type || (final.Status != "completed" && !(a.native && final.Type == "reasoning" && final.Status == "")) {
 		return ErrProtocol
 	}
 	switch final.Type {
+	case "reasoning":
+		if !validReasoningFinal(final) {
+			return ErrProtocol
+		}
 	case "message":
+		if it.start.Phase != "" && final.Phase != it.start.Phase {
+			return ErrProtocol
+		}
 		if len(final.Content) == 0 || len(final.Content) != len(it.parts) {
 			return ErrProtocol
 		}
@@ -194,10 +222,10 @@ func (a *responseProgress) add(e responseEvent, emit func(string) error) (bool, 
 			return false, ErrLimit
 		}
 		it := *e.Item
-		if err := supportedItem(it); err != nil {
+		if err := supportedItem(it, a.native); err != nil {
 			return false, err
 		}
-		if it.ID == "" || len(it.ID) > 256 || a.itemIDs[it.ID] || it.Status != "in_progress" {
+		if it.ID == "" || len(it.ID) > 256 || a.itemIDs[it.ID] || (it.Status != "in_progress" && !(a.native && it.Type == "reasoning" && it.Status == "")) {
 			return false, ErrProtocol
 		}
 		if len(a.items) > 0 && !a.items[len(a.items)-1].done {
@@ -207,7 +235,7 @@ func (a *responseProgress) add(e responseEvent, emit func(string) error) (bool, 
 			if a.seenTool || len(it.Content) != 0 {
 				return false, ErrUnsupported
 			}
-		} else {
+		} else if it.Type == "function_call" {
 			if strings.TrimSpace(it.CallID) == "" || len(it.CallID) > 256 || strings.TrimSpace(it.Name) == "" || len(it.Name) > 64 || a.callIDs[it.CallID] || it.Arguments == nil || *it.Arguments != "" {
 				return false, ErrProtocol
 			}
@@ -287,6 +315,9 @@ func (a *responseProgress) add(e responseEvent, emit func(string) error) (bool, 
 			return false, err
 		}
 		it.done = true
+		if a.native {
+			it.final = e.Item
+		}
 	case "response.completed":
 		if e.Response == nil || e.Response.ID != a.id {
 			return false, ErrProtocol
@@ -304,6 +335,9 @@ func (a *responseProgress) add(e responseEvent, emit func(string) error) (bool, 
 			if err := a.checkItem(it, e.Response.Output[i]); err != nil {
 				return false, err
 			}
+			if a.native && (it.final == nil || !sameJSON(it.final.raw, e.Response.Output[i].raw)) {
+				return false, ErrProtocol
+			}
 		}
 		return true, nil
 	default:
@@ -320,7 +354,7 @@ func (a *responseProgress) result(u *responseUsage) (agent.ModelResponse, error)
 			for _, p := range it.parts {
 				text.WriteString(p.text.String())
 			}
-		} else {
+		} else if it.start.Type == "function_call" {
 			r.ToolCalls = append(r.ToolCalls, agent.ToolCall{ID: it.start.CallID, Name: it.start.Name, Arguments: it.args.String()})
 		}
 	}
@@ -341,7 +375,10 @@ func (a *responseProgress) result(u *responseUsage) (agent.ModelResponse, error)
 	return r, nil
 }
 func readResponses(ctx context.Context, body io.Reader, emit func(string) error) (agent.ModelResponse, error) {
-	a := responseProgress{itemIDs: map[string]bool{}, callIDs: map[string]bool{}}
+	return readResponsesNative(ctx, body, emit, nil)
+}
+func readResponsesNative(ctx context.Context, body io.Reader, emit func(string) error, native *nativeContext) (agent.ModelResponse, error) {
+	a := responseProgress{itemIDs: map[string]bool{}, callIDs: map[string]bool{}, native: native != nil}
 	r := &io.LimitedReader{R: body, N: maxWireBytes + 1}
 	d := providerio.Decoder(r)
 	defer d.Close()
@@ -371,7 +408,15 @@ func readResponses(ctx context.Context, body io.Reader, emit func(string) error)
 			return agent.ModelResponse{}, err
 		}
 		if done {
-			return a.result(e.Response.Usage)
+			res, err := a.result(e.Response.Usage)
+			if err != nil {
+				return agent.ModelResponse{}, err
+			}
+			res.Native, err = makeNative(native, e.Response.Output)
+			if err != nil {
+				return agent.ModelResponse{}, err
+			}
+			return res, nil
 		}
 	}
 	if err := ctx.Err(); err != nil {

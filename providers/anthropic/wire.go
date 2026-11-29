@@ -53,6 +53,9 @@ func makeRequest(model string, maxTokens int, req agent.ModelRequest) (request, 
 	needUser := true
 	var pending []agent.ToolCall
 	for i, m := range req.Messages {
+		if m.Native != nil {
+			return request{}, ErrUnsupported
+		}
 		if len(pending) > 0 && m.Role != agent.RoleTool {
 			return request{}, ErrProtocol
 		}

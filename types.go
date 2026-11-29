@@ -23,6 +23,7 @@ type Message struct {
 	ToolCalls  []ToolCall
 	ToolCallID string
 	ToolError  bool
+	Native     *NativeHistory // Assistant-only, for the declaring model format.
 }
 
 // ToolCall identifies a requested invocation. Arguments holds raw JSON text.
@@ -65,6 +66,7 @@ type ModelResponse struct {
 	Text      string
 	ToolCalls []ToolCall
 	Usage     *Usage
+	Native    *NativeHistory // Optional same-provider assistant data.
 }
 
 // Model is the provider boundary. Complete must honor context cancellation and

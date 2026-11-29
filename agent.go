@@ -25,6 +25,7 @@ type Agent struct {
 	specs        []ToolSpec
 	maxSteps     int
 	maxToolCalls int
+	nativeFormat string
 }
 
 // New constructs an agent without discovering credentials, starting processes,
@@ -43,6 +44,12 @@ func New(cfg Config) (*Agent, error) {
 		cfg.MaxToolCalls = 32
 	}
 	a := &Agent{model: cfg.Model, tools: make(map[string]Tool), maxSteps: cfg.MaxSteps, maxToolCalls: cfg.MaxToolCalls}
+	if native, ok := cfg.Model.(NativeHistoryModel); ok {
+		a.nativeFormat = native.NativeHistoryFormat()
+		if a.nativeFormat != "" && !validNativeFormat(a.nativeFormat) {
+			return nil, errors.New("agent: invalid native history format")
+		}
+	}
 	for _, tool := range cfg.Tools {
 		name := tool.spec.Name
 		if tool.invoke == nil {
@@ -64,6 +71,10 @@ func (a *Agent) Run(ctx context.Context, req Request) (Result, error) {
 		return Result{}, errors.New("agent: empty prompt")
 	}
 	ids, err := historyIDs(req.History)
+	if err != nil {
+		return Result{}, err
+	}
+	nativeBytes, err := historyNativeBytes(req.History, a.nativeFormat)
 	if err != nil {
 		return Result{}, err
 	}
@@ -107,6 +118,11 @@ func (a *Agent) Run(ctx context.Context, req Request) (Result, error) {
 		if response.Usage != nil {
 			result.Usage = append(result.Usage, StepUsage{Step: result.Steps, Usage: *response.Usage})
 		}
+		n, ok := nativeSize(response.Native, a.nativeFormat)
+		if !ok || n > maxNativeHistoryBytes-nativeBytes {
+			return result, ErrInvalidResponse
+		}
+		nativeBytes += n
 		if len(response.ToolCalls) > a.maxToolCalls-result.ToolCalls {
 			return result, ErrToolLimit
 		}
@@ -123,6 +139,7 @@ func (a *Agent) Run(ctx context.Context, req Request) (Result, error) {
 		result.Messages = append(result.Messages, Message{
 			Role: RoleAssistant, Text: response.Text,
 			ToolCalls: append([]ToolCall(nil), response.ToolCalls...),
+			Native:    cloneNative(response.Native),
 		})
 		if len(response.ToolCalls) == 0 {
 			result.Text = response.Text
@@ -165,6 +182,7 @@ func cloneMessages(messages []Message) []Message {
 	out := append([]Message(nil), messages...)
 	for i := range out {
 		out[i].ToolCalls = append([]ToolCall(nil), out[i].ToolCalls...)
+		out[i].Native = cloneNative(out[i].Native)
 	}
 	return out
 }

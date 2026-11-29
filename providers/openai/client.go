@@ -106,6 +106,11 @@ func (c *Client) Complete(ctx context.Context, req agent.ModelRequest, emit func
 	if err := ctx.Err(); err != nil {
 		return agent.ModelResponse{}, err
 	}
+	for _, m := range req.Messages {
+		if m.Native != nil {
+			return agent.ModelResponse{}, ErrUnsupported
+		}
+	}
 	wire := makeRequest(c.model, c.includeUsage, req)
 	body, err := json.Marshal(wire)
 	if err != nil {

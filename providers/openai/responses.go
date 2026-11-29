@@ -5,13 +5,15 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	agent "github.com/commandoperator/cmdop-go-agent"
 	sdk "github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/responses"
 )
 
-// ResponsesConfig selects the stateless Responses text/function subset.
+// ResponsesConfig selects the stateless Responses subset.
 // MaxOutputTokens must be positive. Only caller-registered functions are sent.
 type ResponsesConfig struct {
 	BaseURL         string
@@ -19,13 +21,17 @@ type ResponsesConfig struct {
 	APIKey          string
 	MaxOutputTokens int64
 	HTTPClient      *http.Client
+	// NativeHistoryScope opts into native output items for one trusted provider
+	// account/context. Use a non-secret label; never reuse it across accounts.
+	NativeHistoryScope string
 }
 
 // ResponsesClient implements Model for the Responses API without server-side
-// conversation IDs. It does not support provider-native reasoning history.
+// conversation IDs. Native history is an explicit same-context opt-in.
 type ResponsesClient struct {
 	transport       *Client
 	maxOutputTokens int64
+	native          *nativeContext
 }
 
 var _ agent.Model = (*ResponsesClient)(nil)
@@ -38,7 +44,14 @@ func NewResponses(cfg ResponsesConfig) (*ResponsesClient, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &ResponsesClient{transport: c, maxOutputTokens: cfg.MaxOutputTokens}, nil
+	client := &ResponsesClient{transport: c, maxOutputTokens: cfg.MaxOutputTokens}
+	if scope := cfg.NativeHistoryScope; scope != "" {
+		if len(scope) > 128 || strings.TrimSpace(scope) != scope || !utf8.ValidString(scope) || strings.IndexFunc(scope, unicode.IsControl) >= 0 {
+			return nil, ErrProtocol
+		}
+		client.native = &nativeContext{Scope: scope, Endpoint: strings.TrimRight(cfg.BaseURL, "/"), Model: cfg.Model}
+	}
+	return client, nil
 }
 
 func (c *ResponsesClient) Complete(ctx context.Context, req agent.ModelRequest, emit func(string) error) (agent.ModelResponse, error) {
@@ -87,17 +100,30 @@ func (c *ResponsesClient) Complete(ctx context.Context, req agent.ModelRequest, 
 		return agent.ModelResponse{}, ErrProtocol
 	}
 	return c.transport.withStream(ctx, "responses", body, func(resp *http.Response) (agent.ModelResponse, error) {
-		return readResponses(ctx, resp.Body, emit)
+		return readResponsesNative(ctx, resp.Body, emit, c.native)
 	})
 }
 
 func (c *ResponsesClient) params(req agent.ModelRequest) (responses.ResponseNewParams, error) {
 	p := responses.ResponseNewParams{Model: c.transport.model, Store: sdk.Bool(false), Background: sdk.Bool(false), MaxOutputTokens: sdk.Int(c.maxOutputTokens), Truncation: "disabled"}
+	if c.native != nil {
+		p.Include = []responses.ResponseIncludable{"reasoning.encrypted_content"}
+	}
 	items := responses.ResponseInputParam{}
 	pending := map[string]bool{}
 	seen := map[string]bool{}
 	needUser := true
+	nativeBytes := 0
 	for i, m := range req.Messages {
+		if m.Native != nil && (c.native == nil || m.Role != agent.RoleAssistant) {
+			return p, ErrUnsupported
+		}
+		if m.Native != nil {
+			if len(m.Native.Data) > (8<<20)-nativeBytes {
+				return p, ErrLimit
+			}
+			nativeBytes += len(m.Native.Data)
+		}
 		if len(pending) > 0 && m.Role != agent.RoleTool {
 			return p, ErrProtocol
 		}
@@ -117,7 +143,7 @@ func (c *ResponsesClient) params(req agent.ModelRequest) (responses.ResponseNewP
 			if needUser || m.ToolCallID != "" || m.ToolError || (m.Text == "" && len(m.ToolCalls) == 0) {
 				return p, ErrProtocol
 			}
-			if m.Text != "" {
+			if c.native == nil && m.Text != "" {
 				items = append(items, responses.ResponseInputItemParamOfMessage(m.Text, "assistant"))
 			}
 			for _, call := range m.ToolCalls {
@@ -126,7 +152,16 @@ func (c *ResponsesClient) params(req agent.ModelRequest) (responses.ResponseNewP
 				}
 				seen[call.ID] = true
 				pending[call.ID] = true
-				items = append(items, responses.ResponseInputItemParamOfFunctionCall(call.Arguments, call.ID, call.Name))
+				if c.native == nil {
+					items = append(items, responses.ResponseInputItemParamOfFunctionCall(call.Arguments, call.ID, call.Name))
+				}
+			}
+			if c.native != nil {
+				native, err := c.replayNative(m)
+				if err != nil {
+					return p, err
+				}
+				items = append(items, native...)
 			}
 			needUser = len(pending) == 0
 		case agent.RoleTool:

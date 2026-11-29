@@ -313,3 +313,15 @@ func TestSDKErrorBodyBoundAndClose(t *testing.T) {
 		t.Fatalf("error=%v read=%d close=%d", err, body.bytes, body.closed)
 	}
 }
+
+func TestRejectForeignNativeHistory(t *testing.T) {
+	c := fixture(t, func(http.ResponseWriter, *http.Request) { t.Error("foreign history sent") })
+	_, err := c.Complete(context.Background(), agent.ModelRequest{Messages: []agent.Message{
+		{Role: agent.RoleUser, Text: "one"},
+		{Role: agent.RoleAssistant, Text: "answer", Native: &agent.NativeHistory{Format: "openai.responses.items.v1", Data: json.RawMessage("{}")}},
+		{Role: agent.RoleUser, Text: "two"},
+	}}, nil)
+	if !errors.Is(err, ErrUnsupported) {
+		t.Fatal(err)
+	}
+}

@@ -15,6 +15,17 @@ failure is diagnostic evidence. An incomplete prior turn is rejected rather
 than silently retried. This prototype has no durable store or automatic
 side-effect recovery.
 
+An optional NativeHistoryModel declares one format for assistant-only native
+provider data. The core deep-copies this data in both directions, rejects
+unsupported formats and non-assistant attachments before a model call, and
+bounds it to 1 MiB per message and 8 MiB per run. Invalid returned attachments
+stop the run before tools execute. This data is sensitive caller-owned
+history, not tool authority or a cross-provider session. Do not log or edit
+it; preserve the preceding conversation and use only the same trusted
+provider context. Built-in adapters that do not support the format reject it.
+The declaring model must validate its context and payload before sending it.
+No automatic persistence is provided.
+
 Tools are caller-owned operations. Arguments must be a JSON object with a
 maximum encoded size of 64 KiB. NewTool compiles the caller-supplied object
 schema once using jsonschema/v6 and validates each input before typed decoding.

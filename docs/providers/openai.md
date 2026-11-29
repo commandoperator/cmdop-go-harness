@@ -37,6 +37,8 @@ Usage may be absent, especially on interruption; Result.Usage lists reported
 steps, not an estimate of the full cost.
 
 For the separate [Responses adapter](responses.md), use NewResponses.
+Chat Completions rejects assistant metadata from unsupported native history
+formats rather than dropping it.
 This Chat Completions adapter does not implement native Anthropic Messages,
 Gemini, audio, images or provider-specific reasoning/tool-state protocols.
 Reasoning content is not exposed or stored. Observed reasoning with registered

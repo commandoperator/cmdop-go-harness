@@ -29,7 +29,8 @@ Streamed text is provisional until completion. Usage maps reported input,
 cache-read and cache-creation counts into total input tokens; output is the
 latest cumulative output count from message_delta. Missing input or final output counts mean unknown.
 
-This slice supports text followed by client-tool calls. Thinking/signature
+This slice supports text followed by client-tool calls. Unsupported native
+history attachments from other adapters are rejected. Thinking/signature
 blocks, server-side tools, non-text content, and text interleaved after a tool
 block are not representable in the current portable history and are rejected
 rather than silently discarded or reordered. Select a model/mode compatible
