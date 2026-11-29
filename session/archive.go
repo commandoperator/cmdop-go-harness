@@ -21,28 +21,31 @@ import (
 	agent "github.com/commandoperator/cmdop-go-agent"
 	"github.com/ncruces/go-sqlite3"
 	sqlitedriver "github.com/ncruces/go-sqlite3/driver"
+	"github.com/ncruces/go-sqlite3/ext/fts5"
 	"github.com/pressly/goose/v3"
 )
 
 const (
-	applicationID   = 0x474F4341
-	schemaVersion   = 1
-	maxRecordBytes  = 16 << 20
-	maxMessages     = 2048
-	maxHistoryCalls = 4096
+	applicationID       = 0x474F4341
+	baseSchemaVersion   = 1
+	searchSchemaVersion = 2
+	maxRecordBytes      = 16 << 20
+	maxMessages         = 2048
+	maxHistoryCalls     = 4096
 )
 
 var (
-	ErrConfig       = errors.New("session: invalid archive configuration")
-	ErrStorage      = errors.New("session: archive operation failed")
-	ErrIncompatible = errors.New("session: incompatible archive or context")
-	ErrNotFound     = errors.New("session: record not found")
-	ErrConflict     = errors.New("session: record revision conflict")
-	ErrIncomplete   = errors.New("session: only successful completed results may be saved")
-	ErrCorrupt      = errors.New("session: invalid stored record")
-	ErrLimit        = errors.New("session: record or result limit exceeded")
-	ErrBusy         = errors.New("session: archive is busy")
-	idPattern       = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
+	ErrConfig         = errors.New("session: invalid archive configuration")
+	ErrStorage        = errors.New("session: archive operation failed")
+	ErrIncompatible   = errors.New("session: incompatible archive or context")
+	ErrNotFound       = errors.New("session: record not found")
+	ErrConflict       = errors.New("session: record revision conflict")
+	ErrIncomplete     = errors.New("session: only successful completed results may be saved")
+	ErrCorrupt        = errors.New("session: invalid stored record")
+	ErrLimit          = errors.New("session: record or result limit exceeded")
+	ErrBusy           = errors.New("session: archive is busy")
+	ErrSearchDisabled = errors.New("session: archive search is disabled")
+	idPattern         = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
 )
 
 // Config binds an archive to a caller-selected, non-secret application
@@ -51,6 +54,9 @@ var (
 type Config struct {
 	Context      string
 	NativeFormat string
+	// EnableSearch opts into a persistent index of visible user/assistant text.
+	// Once enabled, every open must use this option. No downgrade is provided.
+	EnableSearch bool
 }
 
 // Archive owns its database/sql handle. Open and schema upgrades must be
@@ -92,7 +98,13 @@ func Open(ctx context.Context, path string, cfg Config) (*Archive, error) {
 	q.Add("_pragma", "synchronous(FULL)")
 	q.Add("_pragma", "trusted_schema(OFF)")
 	u.RawQuery = q.Encode()
-	db, err := sqlitedriver.Open(u.String())
+	var db *sql.DB
+	var err error
+	if cfg.EnableSearch {
+		db, err = sqlitedriver.Open(u.String(), fts5.Register)
+	} else {
+		db, err = sqlitedriver.Open(u.String())
+	}
 	if err != nil {
 		return nil, storageError(ctx, err)
 	}
@@ -119,7 +131,10 @@ func Open(ctx context.Context, path string, cfg Config) (*Archive, error) {
 		return nil, ErrStorage
 	}
 	provider, err := goose.NewProvider(goose.DialectSQLite3, db, migrations,
-		goose.WithDisableGlobalRegistry(true), goose.WithTableName("archive_schema_version"), goose.WithLogger(goose.NopLogger()))
+		goose.WithDisableGlobalRegistry(true), goose.WithTableName("archive_schema_version"), goose.WithLogger(goose.NopLogger()),
+		goose.WithGoMigrations(goose.NewGoMigration(searchSchemaVersion, &goose.GoFunc{RunTx: func(ctx context.Context, tx *sql.Tx) error {
+			return migrateSearch(ctx, tx, cfg.NativeFormat)
+		}}, nil)))
 	if err != nil {
 		return nil, storageError(ctx, err)
 	}
@@ -127,16 +142,30 @@ func Open(ctx context.Context, path string, cfg Config) (*Archive, error) {
 	if err != nil {
 		return nil, storageError(ctx, err)
 	}
-	if version < 0 || version > schemaVersion {
+	if version < 0 || version > searchSchemaVersion || (version == searchSchemaVersion && !cfg.EnableSearch) {
 		return nil, ErrIncompatible
 	}
-	if version < schemaVersion {
-		if _, err := provider.Up(ctx); err != nil {
+	if version < baseSchemaVersion {
+		if _, err := provider.UpTo(ctx, baseSchemaVersion); err != nil {
 			return nil, storageError(ctx, err)
 		}
 	}
 	if err := bindContext(ctx, db, cfg); err != nil {
 		return nil, err
+	}
+	if cfg.EnableSearch && version < searchSchemaVersion {
+		if _, err := provider.UpTo(ctx, searchSchemaVersion); err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if errors.Is(err, ErrLimit) {
+				return nil, ErrLimit
+			}
+			if errors.Is(err, ErrCorrupt) {
+				return nil, ErrCorrupt
+			}
+			return nil, storageError(ctx, err)
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -220,7 +249,7 @@ func bindContext(ctx context.Context, db *sql.DB, cfg Config) error {
 		}
 	} else if err != nil {
 		return storageError(ctx, err)
-	} else if existing != cfg {
+	} else if existing.Context != cfg.Context || existing.NativeFormat != cfg.NativeFormat {
 		return ErrIncompatible
 	}
 	if err = tx.Commit(); err != nil {
@@ -296,11 +325,19 @@ func (a *Archive) SaveCompleted(ctx context.Context, id string, expected Revisio
 		return "", err
 	}
 	sum := sha256.Sum256(payload)
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", storageError(ctx, err)
+	}
+	defer tx.Rollback()
+	if err := a.checkSearchMode(ctx, tx); err != nil {
+		return "", err
+	}
 	var res sql.Result
 	if expected == "" {
-		res, err = a.db.ExecContext(ctx, "INSERT INTO conversations(id,revision,payload,checksum) VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING", id, rev, payload, sum[:])
+		res, err = tx.ExecContext(ctx, "INSERT INTO conversations(id,revision,payload,checksum) VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING", id, rev, payload, sum[:])
 	} else {
-		res, err = a.db.ExecContext(ctx, "UPDATE conversations SET revision=?,payload=?,checksum=? WHERE id=? AND revision=?", rev, payload, sum[:], id, expected)
+		res, err = tx.ExecContext(ctx, "UPDATE conversations SET revision=?,payload=?,checksum=? WHERE id=? AND revision=?", rev, payload, sum[:], id, expected)
 	}
 	if err != nil {
 		return "", storageError(ctx, err)
@@ -311,6 +348,18 @@ func (a *Archive) SaveCompleted(ctx context.Context, id string, expected Revisio
 	}
 	if n != 1 {
 		return "", ErrConflict
+	}
+	if a.cfg.EnableSearch {
+		messages, _, err := decodeRecord(payload, a.cfg.NativeFormat)
+		if err != nil {
+			return "", ErrCorrupt
+		}
+		if err = replaceSearch(ctx, tx, id, messages); err != nil {
+			return "", err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return "", storageError(ctx, err)
 	}
 	return rev, nil
 }
@@ -371,7 +420,15 @@ func (a *Archive) Delete(ctx context.Context, id string, expected Revision) erro
 	if a == nil || a.db == nil || !idPattern.MatchString(id) || !validRevision(expected) {
 		return ErrConfig
 	}
-	res, err := a.db.ExecContext(ctx, "DELETE FROM conversations WHERE id=? AND revision=?", id, expected)
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return storageError(ctx, err)
+	}
+	defer tx.Rollback()
+	if err := a.checkSearchMode(ctx, tx); err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, "DELETE FROM conversations WHERE id=? AND revision=?", id, expected)
 	if err != nil {
 		return storageError(ctx, err)
 	}
@@ -382,7 +439,12 @@ func (a *Archive) Delete(ctx context.Context, id string, expected Revision) erro
 	if n != 1 {
 		return ErrConflict
 	}
-	return nil
+	if a.cfg.EnableSearch {
+		if err := replaceSearch(ctx, tx, id, nil); err != nil {
+			return err
+		}
+	}
+	return storageError(ctx, tx.Commit())
 }
 
 type Entry struct {

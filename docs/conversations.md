@@ -63,7 +63,7 @@ native payload before network use.
 
 Records are limited to 16 MiB of encoded data, 2048 messages, 4096
 historical tool calls, and the runtime's native-history limits. There is no
-automatic compaction or retrieval index yet. Only completed conversations
+automatic compaction. Full-text search is optional. Only completed conversations
 are accepted; pending tools are never dispatched from stored history.
 
 SQLite uses the optional ncruces Go driver and Goose migrations. Importing
@@ -73,3 +73,43 @@ time or avoid combining conflicting driver imports. Native macOS/Windows,
 power-loss durability and hostile database inputs have not been verified.
 
 Run the offline example: `go run ./examples/archive`.
+
+
+## Full-text search (opt-in)
+
+Set `EnableSearch: true` in session.Config to index visible user and
+assistant message text. The same archive must then be opened with
+EnableSearch enabled. Close all existing handles and older applications
+before upgrading. The upgrade validates existing records and backfills
+the index in a transaction. Existing records and their revisions remain
+unchanged. Initial migration is limited to 1024 records and 64 MiB of
+encoded data; exceeding a limit aborts the upgrade with ErrLimit. There
+is no downgrade, silent partial backfill or automatic index rebuild.
+
+```go
+hits, err := archive.Search(ctx, "release notes", 20)
+// Check err. Each hit identifies a record, revision and message index.
+```
+
+Search matches literal words or phrases with SQLite Unicode61, not raw
+FTS query syntax. It is case-insensitive for supported Unicode and folds
+Latin accents. It does not segment unspaced CJK into words, provide
+substring search or perform semantic retrieval. A phrase never spans two
+messages. Results are ordered by FTS relevance, with deterministic
+ties; they include the record ID, observed revision, zero-based message
+index and a bounded UTF-8 snippet. More indicates additional matches
+were observed. Load a record explicitly and check its revision before
+using the message index. No history or snippets are injected into a
+model automatically.
+
+Queries are limited to 256 UTF-8 bytes, 100 hits (default 20) and a
+five-second cooperative database context. Snippets are at most 512
+bytes and may omit surrounding text. Updates and logical deletes
+maintain the index in the same transaction as the record. Only the
+visible user/assistant text is indexed, not system messages, tool
+argument/result fields, verification reports or native provider data.
+Visible text can itself contain sensitive information; the caller must
+authorize indexing. Embedded NULs in the indexed text copy become
+spaces. Indexes are not encrypted or securely erased on deletion.
+Use only trusted local archives; search results are observations of
+the index, not a separate proof of record integrity.

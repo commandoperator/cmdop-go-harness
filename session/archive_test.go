@@ -316,7 +316,9 @@ func TestArchiveCrashHelper(t *testing.T) {
 		return
 	}
 	ctx := context.Background()
-	a, err := Open(ctx, os.Getenv("ARCHIVE_FIXTURE_PATH"), config())
+	cfg := config()
+	cfg.EnableSearch = os.Getenv("ARCHIVE_FIXTURE_SEARCH") == "1"
+	a, err := Open(ctx, os.Getenv("ARCHIVE_FIXTURE_PATH"), cfg)
 	if err != nil {
 		os.Exit(91)
 	}
@@ -336,6 +338,11 @@ func TestArchiveCrashHelper(t *testing.T) {
 	}
 	if _, err = tx.ExecContext(ctx, "UPDATE conversations SET payload=? WHERE id='one'", []byte("interrupted")); err != nil {
 		os.Exit(95)
+	}
+	if cfg.EnableSearch {
+		if err = replaceSearch(ctx, tx, "one", fixtureResult("uncommittedneedle").Messages); err != nil {
+			os.Exit(96)
+		}
 	}
 	os.Exit(17)
 }
@@ -368,6 +375,47 @@ func TestArchiveProcessExitRecovery(t *testing.T) {
 		}
 		if mode == "commit" && (text != "committed" || r.Revision == old) {
 			t.Fatal("committed data lost")
+		}
+		if err = b.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestIndexedArchiveProcessExitRecovery(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "archive.db")
+	a := openArchive(t, path, searchConfig())
+	old := save(t, a, "one", "", fixtureResult("originalneedle"))
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"rollback", "commit"} {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		cmd := exec.CommandContext(ctx, exe, "-test.run=^TestArchiveCrashHelper$")
+		cmd.Env = append(os.Environ(), "ARCHIVE_FIXTURE_PATH="+path, "ARCHIVE_FIXTURE_MODE="+mode, "ARCHIVE_FIXTURE_SEARCH=1", "GORACE=atexit_sleep_ms=0")
+		err = cmd.Run()
+		cancel()
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) || exit.ExitCode() != 17 {
+			t.Fatalf("child %s: %v", mode, err)
+		}
+		b := openArchive(t, path, searchConfig())
+		r := load(t, b, "one")
+		if q := search(t, b, "uncommittedneedle", 10); len(q.Hits) != 0 {
+			t.Fatal("uncommitted index visible", q)
+		}
+		if mode == "rollback" {
+			if r.Revision != old || len(search(t, b, "originalneedle", 10).Hits) != 1 {
+				t.Fatal("rollback lost original data/index")
+			}
+		} else {
+			if r.Revision == old || len(search(t, b, "committed", 10).Hits) != 1 || len(search(t, b, "originalneedle", 10).Hits) != 0 {
+				t.Fatal("commit lost new data/index")
+			}
 		}
 		if err = b.Close(); err != nil {
 			t.Fatal(err)

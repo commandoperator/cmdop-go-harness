@@ -11,8 +11,8 @@ published yet.
 - [Gemini Developer API](providers/gemini.md): text, direct functions and native signatures.
 - [Workspace tools](workspace.md): opt-in bounded text-file access.
 - [Verification](verification.md): explicit checks and optional final gate.
-- [Local conversation archive](conversations.md): optional SQLite history storage.
+- [Local conversation archive](conversations.md): optional SQLite history storage and full-text search.
 
 Local context budgeting is described in [runtime contracts](runtime.md#context-budgeting).
-Retrieval, MCP and additional provider adapters
+MCP and additional provider adapters
 are future work. Guides follow working examples.
