@@ -2,11 +2,11 @@
 
 ![CMDOP Go Harness: build your own AI agents with an embeddable runtime for Go.](assets/go-harness-showcase-v1.webp)
 
-An embeddable AI agent runtime for Go. Bring your own model and tools.
+A Go-native harness for building AI agents with explicit control over execution, tools, context, memory and verification. Bring your own model and tools. Embed the harness in your application without a CMDOP account or server.
 
-**v0.2.0 — renamed repository and Go module path.** MIT-licensed; APIs may change before v1.0.
+**[v0.2.0](https://github.com/commandoperator/cmdop-go-harness/releases/tag/v0.2.0)** · MIT-licensed · APIs may change before v1.0.
 
-## What works
+## Harness capabilities today
 
 - In-process agent loop with a provider-neutral model interface
 - Typed custom tools, bounded execution and conversation history
@@ -20,6 +20,10 @@ An embeddable AI agent runtime for Go. Bring your own model and tools.
 - Optional offline text token counting and complete-turn context selection
 - Optional bounded local SKILL.md catalog and explicit revision-matched activation
 - Optional synchronous child-agent delegation with separate tools and reservation budgets
+
+## Design direction
+
+The harness owns the model/tool execution loop; the embedding application owns authority, persistence, credentials and lifecycle. Optional packages provide context selection, conversation storage, skills, delegation and verification. Future work focuses on reliable execution and recovery, richer context management, tool policies and reproducible evaluation. These are development priorities, not promises of existing functionality.
 
 ## Install
 

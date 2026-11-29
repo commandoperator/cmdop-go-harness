@@ -1,6 +1,6 @@
 # CMDOP Go Harness documentation
 
-v0.1.0: an early MIT-licensed Go-native library for model-driven tools.
+v0.2.0: an early MIT-licensed Go-native agent harness with explicit execution, context, tools and verification contracts.
 See the [changelog](../CHANGELOG.md) and [license](../LICENSE).
 
 - [Quickstart](../examples/basic/main.go): offline typed-tool example.
