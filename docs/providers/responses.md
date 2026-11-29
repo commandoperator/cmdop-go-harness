@@ -31,7 +31,8 @@ messages, function_call and function_call_output items. Function output
 uses the call_id, not the output item id. Failed tools return an error
 object encoded in the output string. Only registered client functions are
 advertised; strict=false preserves the caller schema rather than asking
-the provider to normalize it. Local schema validation remains enforced.
+the provider to normalize it. The final request preserves original schema JSON
+rather than rounded SDK generic-map numbers. Local validation remains enforced.
 
 A successful response must contain response.created, complete output items
 and response.completed with matching response id, completed status and

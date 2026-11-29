@@ -62,6 +62,26 @@ func (c *ResponsesClient) Complete(ctx context.Context, req agent.ModelRequest, 
 		return agent.ModelResponse{}, ErrProtocol
 	}
 	envelope["stream"] = json.RawMessage("true")
+	// The SDK's generic map serializer can normalize exact JSON numbers.
+	// Preserve the caller-owned schema at the final encoding boundary, while
+	// retaining the SDK's typed function metadata and input item construction.
+	if len(req.Tools) != 0 {
+		var tools []map[string]json.RawMessage
+		if json.Unmarshal(envelope["tools"], &tools) != nil || len(tools) != len(req.Tools) {
+			return agent.ModelResponse{}, ErrProtocol
+		}
+		for i, spec := range req.Tools {
+			if tools[i] == nil {
+				return agent.ModelResponse{}, ErrProtocol
+			}
+			tools[i]["parameters"] = spec.InputSchema
+		}
+		encoded, err := json.Marshal(tools)
+		if err != nil {
+			return agent.ModelResponse{}, ErrProtocol
+		}
+		envelope["tools"] = encoded
+	}
 	body, err = json.Marshal(envelope)
 	if err != nil {
 		return agent.ModelResponse{}, ErrProtocol
