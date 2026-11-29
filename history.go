@@ -14,6 +14,21 @@ func validateCalls(calls []ToolCall, ids map[string]bool) error {
 	return nil
 }
 
+// ValidateHistory validates complete prior turns and the shape of optional
+// native assistant data for the declared model format. Empty format rejects
+// native attachments. It does not establish successful execution, validate
+// provider-specific payloads or authorize effects.
+func ValidateHistory(messages []Message, nativeFormat string) error {
+	if nativeFormat != "" && !validNativeFormat(nativeFormat) {
+		return ErrInvalidHistory
+	}
+	if _, err := historyIDs(messages); err != nil {
+		return err
+	}
+	_, err := historyNativeBytes(messages, nativeFormat)
+	return err
+}
+
 // historyIDs accepts only complete prior turns, including paired tool results.
 // Incomplete or ambiguous histories must be reconciled explicitly by a caller.
 func historyIDs(messages []Message) (map[string]bool, error) {

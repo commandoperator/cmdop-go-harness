@@ -12,8 +12,9 @@ response supplies the authoritative text and tool calls.
 Run accepts a prompt and optional completed prior conversation; use
 Result.Messages to continue after a successful run. Partial history after
 failure is diagnostic evidence. An incomplete prior turn is rejected rather
-than silently retried. This prototype has no durable store or automatic
-side-effect recovery.
+than silently retried. The core does not persist history automatically or recover side effects.
+The optional [local conversation archive](conversations.md) stores only
+caller-supplied successful completed results.
 
 An optional NativeHistoryModel declares one format for assistant-only native
 provider data. The core deep-copies this data in both directions, rejects
