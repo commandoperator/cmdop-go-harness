@@ -21,7 +21,7 @@ var productionEdges = map[string][]string{
 	"providers/openai":              {".", "internal/providerio"},
 	"session":                       {".", "session/internal/recordcodec", "session/internal/sqlitefile"},
 	"session/internal/recordcodec":  {"."},
-	"session/internal/sqlitefile":   {},
+	"session/internal/sqlitefile":   {"github.com/ncruces/go-sqlite3/driver"},
 	"skills":                        {"workspace"},
 	"subagents":                     {"."},
 	"tools/verify":                  {"."},
@@ -31,6 +31,33 @@ var productionEdges = map[string][]string{
 	"internal/toolcall":             {},
 	"internal/nativepayload":        {},
 	"internal/providerio":           {},
+}
+
+// externalImports is an exact per-package allowlist of third-party Go
+// import paths used by production code. A new SDK or storage dependency
+// requires an explicit architecture review and an entry here.
+var externalImports = map[string][]string{
+	"context":             {"github.com/tiktoken-go/tokenizer"},
+	"internal/providerio": {"github.com/anthropics/anthropic-sdk-go/v2/packages/ssestream"},
+	"internal/toolcall":   {"github.com/santhosh-tekuri/jsonschema/v6"},
+	"mcp":                 {"github.com/modelcontextprotocol/go-sdk/mcp"},
+	"providers/anthropic": {
+		"github.com/anthropics/anthropic-sdk-go/v2",
+		"github.com/anthropics/anthropic-sdk-go/v2/option",
+		"github.com/anthropics/anthropic-sdk-go/v2/packages/ssestream",
+	},
+	"providers/gemini": {"google.golang.org/genai"},
+	"providers/openai": {
+		"github.com/openai/openai-go/v3",
+		"github.com/openai/openai-go/v3/option",
+		"github.com/openai/openai-go/v3/packages/param",
+		"github.com/openai/openai-go/v3/responses",
+	},
+	"session":                       {"github.com/ncruces/go-sqlite3", "github.com/pressly/goose/v3"},
+	"session/internal/sqlitefile":   {"github.com/ncruces/go-sqlite3/driver", "github.com/ncruces/go-sqlite3/ext/fts5"},
+	"skills":                        {"go.yaml.in/yaml/v4"},
+	"workspace":                     {"github.com/bmatcuk/doublestar/v4"},
+	"workspace/internal/pathpolicy": {"github.com/bmatcuk/doublestar/v4"},
 }
 
 func TestProductionDependencies(t *testing.T) {
@@ -96,7 +123,15 @@ func allowedImport(from, name string) bool {
 		// Keep provider SDKs, schema engines and storage drivers off the root API.
 		// Standard library import paths have no dot in their first component.
 		first, _, _ := strings.Cut(name, "/")
-		return from != "." || !strings.Contains(first, ".")
+		if !strings.Contains(first, ".") {
+			return true
+		}
+		for _, allowed := range externalImports[from] {
+			if name == allowed {
+				return true
+			}
+		}
+		return false
 	}
 	if strings.HasPrefix(from, "examples/") {
 		_, known := productionEdges[target]
@@ -135,6 +170,20 @@ func TestDependencyPolicy(t *testing.T) {
 		{"workspace/internal/textedit", module + "/workspace", false},
 		{"workspace/internal/pathpolicy", module, false},
 		{"skills", module + "/workspace/internal/pathpolicy", false},
+		{".", "github.com/tiktoken-go/tokenizer", false},
+		{"context", "github.com/tiktoken-go/tokenizer", true},
+		{"context", "github.com/openai/openai-go/v3/responses", false},
+		{"providers/openai", "github.com/openai/openai-go/v3/responses", true},
+		{"mcp", "github.com/modelcontextprotocol/go-sdk/mcp", true},
+		{"providers/anthropic", "github.com/anthropics/anthropic-sdk-go/v2", true},
+		{"session/internal/sqlitefile", "github.com/ncruces/go-sqlite3/driver", true},
+		{"providers/openai", "github.com/anthropics/anthropic-sdk-go/v2/option", false},
+		{"session", "github.com/pressly/goose/v3", true},
+		{"session", "github.com/mattn/go-sqlite3", false},
+		{"workspace/internal/pathpolicy", "github.com/bmatcuk/doublestar/v4", true},
+		{"workspace/internal/textedit", "github.com/bmatcuk/doublestar/v4", false},
+		{"examples/basic", "github.com/vendor/unreviewed-sdk", false},
+		{"new/domain", module, false},
 	} {
 		if got := allowedImport(tc.from, tc.path); got != tc.want {
 			t.Errorf("%s -> %s: got %v want %v", tc.from, tc.path, got, tc.want)

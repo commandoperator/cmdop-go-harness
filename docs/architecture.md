@@ -64,7 +64,9 @@ private root helpers -> stdlib / approved external libraries
 ```
 
 The root must not import optional capability packages or third-party SDKs
-directly. Root-private helpers must not import the root or optional public packages.
+directly. Third-party production imports are explicitly allowlisted per
+package in `internal/archtest`; adding a package or external import
+requires an intentional policy update and review. Root-private helpers must not import the root or optional public packages.
 Domain-private helpers may depend on the root contracts only through an
 explicitly reviewed edge; they must not depend on their owning public
 package. Go internal import rules also restrict domain-private helpers to their
