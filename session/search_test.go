@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
+	agent "github.com/commandoperator/cmdop-go-harness"
 )
 
 func searchConfig() Config {

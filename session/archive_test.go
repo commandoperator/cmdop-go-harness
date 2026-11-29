@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
+	agent "github.com/commandoperator/cmdop-go-harness"
 	sqlitedriver "github.com/ncruces/go-sqlite3/driver"
 )
 

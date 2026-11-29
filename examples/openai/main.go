@@ -8,8 +8,8 @@ import (
 	"os"
 	"time"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
-	"github.com/commandoperator/cmdop-go-agent/providers/openai"
+	agent "github.com/commandoperator/cmdop-go-harness"
+	"github.com/commandoperator/cmdop-go-harness/providers/openai"
 )
 
 func main() {

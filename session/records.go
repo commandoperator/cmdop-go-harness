@@ -6,7 +6,7 @@ import (
 	"database/sql"
 	"errors"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
+	agent "github.com/commandoperator/cmdop-go-harness"
 )
 
 // SaveCompleted stores only a result explicitly supplied with its Run error.

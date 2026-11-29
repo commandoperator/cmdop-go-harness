@@ -16,7 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
+	agent "github.com/commandoperator/cmdop-go-harness"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -177,7 +177,7 @@ func connectClient(ctx context.Context, c *Client, transport sdk.Transport, vers
 }
 
 func connectSession(ctx context.Context, transport sdk.Transport, version string) (*sdk.ClientSession, error) {
-	s := sdk.NewClient(&sdk.Implementation{Name: "cmdop-go-agent", Version: "development"}, &sdk.ClientOptions{
+	s := sdk.NewClient(&sdk.Implementation{Name: "cmdop-go-harness", Version: "development"}, &sdk.ClientOptions{
 		Logger:         slog.New(slog.DiscardHandler),
 		Capabilities:   &sdk.ClientCapabilities{},
 		MultiRoundTrip: &sdk.MultiRoundTripOptions{Disabled: true},

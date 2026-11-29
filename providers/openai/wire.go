@@ -3,7 +3,7 @@ package openai
 import (
 	"encoding/json"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
+	agent "github.com/commandoperator/cmdop-go-harness"
 )
 
 type function struct {

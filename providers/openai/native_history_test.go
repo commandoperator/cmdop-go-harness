@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
+	agent "github.com/commandoperator/cmdop-go-harness"
 )
 
 func reasoningEvents(index int, id string) ([]fixtureEvent, map[string]any) {

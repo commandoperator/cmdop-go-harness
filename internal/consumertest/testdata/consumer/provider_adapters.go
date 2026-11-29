@@ -8,10 +8,10 @@ import (
 	"net/http/httptest"
 	"strings"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
-	"github.com/commandoperator/cmdop-go-agent/providers/anthropic"
-	"github.com/commandoperator/cmdop-go-agent/providers/gemini"
-	"github.com/commandoperator/cmdop-go-agent/providers/openai"
+	agent "github.com/commandoperator/cmdop-go-harness"
+	"github.com/commandoperator/cmdop-go-harness/providers/anthropic"
+	"github.com/commandoperator/cmdop-go-harness/providers/gemini"
+	"github.com/commandoperator/cmdop-go-harness/providers/openai"
 )
 
 func consumerRequest() agent.ModelRequest {

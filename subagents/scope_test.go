@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
+	agent "github.com/commandoperator/cmdop-go-harness"
 )
 
 type modelFunc func(context.Context, agent.ModelRequest, func(string) error) (agent.ModelResponse, error)

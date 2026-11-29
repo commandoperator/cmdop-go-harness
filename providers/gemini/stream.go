@@ -7,8 +7,8 @@ import (
 	"math"
 	"strings"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
-	"github.com/commandoperator/cmdop-go-agent/internal/providerio"
+	agent "github.com/commandoperator/cmdop-go-harness"
+	"github.com/commandoperator/cmdop-go-harness/internal/providerio"
 	"google.golang.org/genai"
 )
 

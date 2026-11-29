@@ -1,4 +1,4 @@
-# Embedding CMDOP Go Agent
+# Embedding CMDOP Go Harness
 
 The library is designed to run inside the application that owns the model,
 tools, workspace and conversation archive. Construction does not start a

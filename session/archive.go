@@ -10,7 +10,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/commandoperator/cmdop-go-agent/session/internal/recordcodec"
+	"github.com/commandoperator/cmdop-go-harness/session/internal/recordcodec"
 )
 
 const (

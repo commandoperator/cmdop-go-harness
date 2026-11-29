@@ -6,8 +6,8 @@ import (
 	"io"
 	"strings"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
-	"github.com/commandoperator/cmdop-go-agent/internal/providerio"
+	agent "github.com/commandoperator/cmdop-go-harness"
+	"github.com/commandoperator/cmdop-go-harness/internal/providerio"
 )
 
 const (

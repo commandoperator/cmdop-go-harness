@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.0 — 2026-11-30
+
+Repository and Go module renamed from `github.com/commandoperator/cmdop-go-agent` to `github.com/commandoperator/cmdop-go-harness`. No runtime API or dependency changes are included in this rename. Existing imports must switch to the new module path; the v0.1.0 tag remains an immutable historical release under the previous module identity.
+
 ## v0.1.0 — 2026-11-30
 
 Initial MIT-licensed Go module release. Requires Go 1.26.

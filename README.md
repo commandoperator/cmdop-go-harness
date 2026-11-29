@@ -1,10 +1,10 @@
-# CMDOP Go Agent
+# CMDOP Go Harness
 
-![CMDOP Go Agent: build your own AI agents with an embeddable runtime for Go.](assets/go-agent-showcase-v1.webp)
+![CMDOP Go Harness: build your own AI agents with an embeddable runtime for Go.](assets/go-harness-showcase-v1.webp)
 
 An embeddable AI agent runtime for Go. Bring your own model and tools.
 
-**v0.1.0 — early release.** MIT-licensed; APIs may change before v1.0.
+**v0.2.0 — renamed repository and Go module path.** MIT-licensed; APIs may change before v1.0.
 
 ## What works
 
@@ -26,7 +26,7 @@ An embeddable AI agent runtime for Go. Bring your own model and tools.
 Requires Go 1.26.
 
 ```sh
-go get github.com/commandoperator/cmdop-go-agent@v0.1.0
+go get github.com/commandoperator/cmdop-go-harness@v0.2.0
 ```
 
 See the [release notes](CHANGELOG.md), [MIT license](LICENSE), and
@@ -35,8 +35,8 @@ See the [release notes](CHANGELOG.md), [MIT license](LICENSE), and
 ## Try the offline example
 
 ```sh
-git clone --branch v0.1.0 https://github.com/commandoperator/cmdop-go-agent.git
-cd cmdop-go-agent
+git clone --branch v0.2.0 https://github.com/commandoperator/cmdop-go-harness.git
+cd cmdop-go-harness
 go run ./examples/basic
 ```
 

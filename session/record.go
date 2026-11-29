@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"errors"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
-	"github.com/commandoperator/cmdop-go-agent/session/internal/recordcodec"
+	agent "github.com/commandoperator/cmdop-go-harness"
+	"github.com/commandoperator/cmdop-go-harness/session/internal/recordcodec"
 )
 
 // The public session package owns the observable error categories. The codec

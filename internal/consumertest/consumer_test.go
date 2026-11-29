@@ -34,7 +34,7 @@ func TestExternalConsumerModule(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(string(source), moduleRoot+"/internal/") || strings.Contains(string(source), `"github.com/commandoperator/cmdop-go-agent/internal/`) {
+		if strings.Contains(string(source), moduleRoot+"/internal/") || strings.Contains(string(source), `"github.com/commandoperator/cmdop-go-harness/internal/`) {
 			t.Fatalf("consumer fixture %s imports a private package", entry.Name())
 		}
 		if entry.Name() == "main.go" {
@@ -47,7 +47,7 @@ func TestExternalConsumerModule(t *testing.T) {
 	if !mainFound {
 		t.Fatal("consumer fixture has no main.go")
 	}
-	goMod := "module example.com/cmdop-external-consumer\n\ngo 1.26.0\n\nrequire github.com/commandoperator/cmdop-go-agent v0.0.0\n\nreplace github.com/commandoperator/cmdop-go-agent => " + filepath.ToSlash(moduleRoot) + "\n"
+	goMod := "module example.com/cmdop-external-consumer\n\ngo 1.26.0\n\nrequire github.com/commandoperator/cmdop-go-harness v0.0.0\n\nreplace github.com/commandoperator/cmdop-go-harness => " + filepath.ToSlash(moduleRoot) + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(goMod), 0600); err != nil {
 		t.Fatal(err)
 	}

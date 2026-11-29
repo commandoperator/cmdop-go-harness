@@ -1,6 +1,6 @@
 # Contributing
 
-CMDOP Go Agent is an embeddable, provider-neutral Go library. Read the
+CMDOP Go Harness is an embeddable, provider-neutral Go library. Read the
 [package architecture](docs/architecture.md) and relevant package guide
 before proposing a change.
 

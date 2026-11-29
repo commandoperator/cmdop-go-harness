@@ -4,8 +4,8 @@ package main
 import (
 	"context"
 	"fmt"
-	agent "github.com/commandoperator/cmdop-go-agent"
-	"github.com/commandoperator/cmdop-go-agent/providers/gemini"
+	agent "github.com/commandoperator/cmdop-go-harness"
+	"github.com/commandoperator/cmdop-go-harness/providers/gemini"
 	"log"
 	"os"
 	"time"

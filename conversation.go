@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/commandoperator/cmdop-go-agent/internal/nativepayload"
+	"github.com/commandoperator/cmdop-go-harness/internal/nativepayload"
 )
 
 const (

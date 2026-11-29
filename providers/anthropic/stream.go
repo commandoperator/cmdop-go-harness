@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go/v2/packages/ssestream"
-	agent "github.com/commandoperator/cmdop-go-agent"
+	agent "github.com/commandoperator/cmdop-go-harness"
 )
 
 const (

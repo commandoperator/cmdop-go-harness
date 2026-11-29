@@ -9,7 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/commandoperator/cmdop-go-agent/internal/toolcall"
+	"github.com/commandoperator/cmdop-go-harness/internal/toolcall"
 )
 
 const maxToolBytes = toolcall.MaxBytes

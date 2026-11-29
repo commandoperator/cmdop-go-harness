@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"maps"
 
-	"github.com/commandoperator/cmdop-go-agent/workspace"
+	"github.com/commandoperator/cmdop-go-harness/workspace"
 )
 
 const (

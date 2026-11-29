@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
+	agent "github.com/commandoperator/cmdop-go-harness"
 )
 
 func send(w http.ResponseWriter, parts ...string) {

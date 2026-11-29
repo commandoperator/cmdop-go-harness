@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
-	"github.com/commandoperator/cmdop-go-agent/session/internal/sqlitefile"
+	agent "github.com/commandoperator/cmdop-go-harness"
+	"github.com/commandoperator/cmdop-go-harness/session/internal/sqlitefile"
 	"github.com/ncruces/go-sqlite3"
 	"github.com/pressly/goose/v3"
 )

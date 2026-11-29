@@ -1,4 +1,4 @@
-module github.com/commandoperator/cmdop-go-agent
+module github.com/commandoperator/cmdop-go-harness
 
 go 1.26.0
 

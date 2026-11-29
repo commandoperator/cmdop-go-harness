@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	agent "github.com/commandoperator/cmdop-go-agent"
-	"github.com/commandoperator/cmdop-go-agent/tools/verify"
+	agent "github.com/commandoperator/cmdop-go-harness"
+	"github.com/commandoperator/cmdop-go-harness/tools/verify"
 	"log"
 )
 

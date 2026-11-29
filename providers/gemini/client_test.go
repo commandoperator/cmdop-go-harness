@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
+	agent "github.com/commandoperator/cmdop-go-harness"
 )
 
 const exact = "9007199254740993"

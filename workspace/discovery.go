@@ -7,7 +7,7 @@ import (
 	"io/fs"
 
 	"github.com/bmatcuk/doublestar/v4"
-	"github.com/commandoperator/cmdop-go-agent/workspace/internal/pathpolicy"
+	"github.com/commandoperator/cmdop-go-harness/workspace/internal/pathpolicy"
 )
 
 const (

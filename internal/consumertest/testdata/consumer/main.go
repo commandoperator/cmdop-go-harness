@@ -7,9 +7,9 @@ import (
 	"os"
 	"path/filepath"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
-	"github.com/commandoperator/cmdop-go-agent/session"
-	"github.com/commandoperator/cmdop-go-agent/workspace"
+	agent "github.com/commandoperator/cmdop-go-harness"
+	"github.com/commandoperator/cmdop-go-harness/session"
+	"github.com/commandoperator/cmdop-go-harness/workspace"
 )
 
 type fixtureModel struct{}

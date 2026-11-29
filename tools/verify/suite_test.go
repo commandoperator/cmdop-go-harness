@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
+	agent "github.com/commandoperator/cmdop-go-harness"
 )
 
 func makeSuite(t *testing.T, checks ...Check) *Suite {

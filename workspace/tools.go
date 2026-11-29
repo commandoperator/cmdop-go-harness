@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
+	agent "github.com/commandoperator/cmdop-go-harness"
 )
 
 // Tools returns read-only tools unless write access was explicitly granted

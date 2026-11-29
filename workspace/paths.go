@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/commandoperator/cmdop-go-agent/workspace/internal/pathpolicy"
+	"github.com/commandoperator/cmdop-go-harness/workspace/internal/pathpolicy"
 )
 
 func fsError(err error) error {

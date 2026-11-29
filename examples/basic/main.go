@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"log"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
+	agent "github.com/commandoperator/cmdop-go-harness"
 )
 
 type input struct {

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"unicode/utf8"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
+	agent "github.com/commandoperator/cmdop-go-harness"
 )
 
 const (

@@ -6,7 +6,7 @@ import (
 	"io/fs"
 	"os"
 
-	"github.com/commandoperator/cmdop-go-agent/workspace/internal/textedit"
+	"github.com/commandoperator/cmdop-go-harness/workspace/internal/textedit"
 )
 
 func (w *Workspace) validText(s string) error {

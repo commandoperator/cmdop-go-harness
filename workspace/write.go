@@ -10,7 +10,7 @@ import (
 	"path"
 	"path/filepath"
 
-	"github.com/commandoperator/cmdop-go-agent/workspace/internal/textedit"
+	"github.com/commandoperator/cmdop-go-harness/workspace/internal/textedit"
 )
 
 // Create publishes new content without overwriting any existing entry.

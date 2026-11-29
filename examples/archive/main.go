@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
-	"github.com/commandoperator/cmdop-go-agent/session"
+	agent "github.com/commandoperator/cmdop-go-harness"
+	"github.com/commandoperator/cmdop-go-harness/session"
 )
 
 type model struct{}

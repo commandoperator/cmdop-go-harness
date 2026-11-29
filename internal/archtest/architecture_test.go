@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-const module = "github.com/commandoperator/cmdop-go-agent"
+const module = "github.com/commandoperator/cmdop-go-harness"
 
 var productionEdges = map[string][]string{
 	".":                             {"internal/nativepayload", "internal/toolcall"},

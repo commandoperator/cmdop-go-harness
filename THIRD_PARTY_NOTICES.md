@@ -1,6 +1,6 @@
 # Third-party notices
 
-CMDOP Go Agent's own source is licensed under [MIT](LICENSE). Third-party
+CMDOP Go Harness's own source is licensed under [MIT](LICENSE). Third-party
 dependencies are not relicensed by that grant. This repository is distributed
 as a Go source module; it does not vendor dependencies or ship prebuilt
 executables in v0.1.0.

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
+	agent "github.com/commandoperator/cmdop-go-harness"
 )
 
 func one(_ context.Context, _ agent.Message) (int, error) { return 1, nil }

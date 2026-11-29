@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	agent "github.com/commandoperator/cmdop-go-agent"
+	agent "github.com/commandoperator/cmdop-go-harness"
 )
 
 type block struct {

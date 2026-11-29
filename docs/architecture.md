@@ -1,6 +1,6 @@
 # Package architecture
 
-CMDOP Go Agent is a single Go module, not an application server.
+CMDOP Go Harness is a single Go module, not an application server.
 The module root is the actual public `agent` package; keep the existing
 import path and Go type identities. Optional capabilities are imported
 explicitly. Private implementation packages are not public APIs.

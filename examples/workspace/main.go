@@ -7,7 +7,7 @@ import (
 	"log"
 	"os"
 
-	"github.com/commandoperator/cmdop-go-agent/workspace"
+	"github.com/commandoperator/cmdop-go-harness/workspace"
 )
 
 func main() {
