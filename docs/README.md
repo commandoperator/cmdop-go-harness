@@ -4,6 +4,7 @@ v0.1.0: an early MIT-licensed Go-native library for model-driven tools.
 See the [changelog](../CHANGELOG.md) and [license](../LICENSE).
 
 - [Quickstart](../examples/basic/main.go): offline typed-tool example.
+- [Package architecture](architecture.md): dependency boundaries and source layout.
 - [Runtime contracts](runtime.md): model, tools, history, cancellation and limits.
 - [OpenAI-compatible adapter](providers/openai.md): streaming setup and supported subset.
 - [OpenAI Responses adapter](providers/responses.md): stateless text and client functions.

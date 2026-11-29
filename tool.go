@@ -4,16 +4,32 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/commandoperator/cmdop-go-agent/internal/toolcall"
 )
 
-const maxToolBytes = 64 << 10
+const maxToolBytes = toolcall.MaxBytes
 
 var toolNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+// ToolCall identifies a requested invocation. Arguments holds raw JSON text.
+type ToolCall struct {
+	ID        string
+	Name      string
+	Arguments string
+}
+
+// ToolSpec describes a tool to a model. InputSchema is a caller-owned JSON
+// Schema with root type object; NewTool compiles and enforces it.
+type ToolSpec struct {
+	Name        string
+	Description string
+	InputSchema json.RawMessage
+}
 
 // Tool is a caller-defined, typed operation. Construct one with NewTool.
 type Tool struct {
@@ -57,55 +73,10 @@ func NewTool[In, Out any](spec ToolSpec, handler func(context.Context, In) (Out,
 	if len(spec.InputSchema) > maxToolBytes {
 		return Tool{}, errors.New("agent: tool input schema exceeds size limit")
 	}
-	schema, err := compileToolSchema(string(spec.InputSchema))
+	invoke, err := toolcall.Bind(spec.InputSchema, handler, toolFailureMessage)
 	if err != nil {
 		return Tool{}, err
 	}
-	if handler == nil {
-		return Tool{}, errors.New("agent: nil tool handler")
-	}
 	spec.InputSchema = append(json.RawMessage(nil), spec.InputSchema...)
-	return Tool{
-		spec: spec,
-		invoke: func(ctx context.Context, raw string) (string, bool) {
-			if len(raw) > maxToolBytes {
-				return "tool arguments exceed size limit", true
-			}
-			raw = strings.TrimSpace(raw)
-			if len(raw) == 0 || raw[0] != '{' || !boundedToolJSON(raw) {
-				return "invalid tool arguments: expected a JSON object", true
-			}
-			if ctx.Err() != nil {
-				return "tool execution canceled", true
-			}
-			if !validateToolArguments(schema, raw) {
-				return "invalid tool arguments: input does not match the tool schema", true
-			}
-			if ctx.Err() != nil {
-				return "tool execution canceled", true
-			}
-			var in In
-			dec := json.NewDecoder(strings.NewReader(raw))
-			dec.UseNumber()
-			dec.DisallowUnknownFields()
-			if err := dec.Decode(&in); err != nil {
-				return "invalid tool arguments: fields or types do not match", true
-			}
-			if ctx.Err() != nil {
-				return "tool execution canceled", true
-			}
-			out, err := handler(ctx, in)
-			if err != nil {
-				return toolFailureMessage(err), true
-			}
-			data, err := json.Marshal(out)
-			if err != nil {
-				return "tool result cannot be encoded as JSON", true
-			}
-			if len(data) > maxToolBytes {
-				return fmt.Sprintf("tool result exceeds %d bytes", maxToolBytes), true
-			}
-			return string(data), false
-		},
-	}, nil
+	return Tool{spec: spec, invoke: invoke}, nil
 }

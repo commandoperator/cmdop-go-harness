@@ -1,4 +1,4 @@
-package agent
+package toolcall
 
 import (
 	"encoding/json"
@@ -19,7 +19,7 @@ const (
 // boundedToolJSON applies resource and ambiguity policy before the standard
 // decoder and the schema engine. It does not implement JSON Schema.
 func boundedToolJSON(raw string) bool {
-	if len(raw) > maxToolBytes || !utf8.ValidString(raw) {
+	if len(raw) > MaxBytes || !utf8.ValidString(raw) {
 		return false
 	}
 	d := json.NewDecoder(strings.NewReader(raw))

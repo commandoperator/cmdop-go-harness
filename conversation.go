@@ -1,8 +1,73 @@
 package agent
 
 import (
+	"encoding/json"
 	"strings"
+
+	"github.com/commandoperator/cmdop-go-agent/internal/nativepayload"
 )
+
+const (
+	maxNativeBytes        = nativepayload.MaxBytes
+	maxNativeHistoryBytes = nativepayload.MaxHistoryBytes
+)
+
+// Role describes a message's position in a conversation.
+type Role string
+
+const (
+	RoleSystem    Role = "system"
+	RoleUser      Role = "user"
+	RoleAssistant Role = "assistant"
+	RoleTool      Role = "tool"
+)
+
+// Message contains text, an assistant's tool calls, or a tool's response.
+type Message struct {
+	Role       Role
+	Text       string
+	ToolCalls  []ToolCall
+	ToolCallID string
+	ToolError  bool
+	Native     *NativeHistory // Assistant-only, for the declaring model format.
+}
+
+// NativeHistory carries adapter-owned assistant data for the same provider
+// context only. Treat Data as sensitive. It is not tool authority, a portable
+// session, or a cryptographic integrity guarantee.
+type NativeHistory struct {
+	Format string
+	Data   json.RawMessage
+}
+
+func nativeSize(n *NativeHistory, format string) (int, bool) {
+	if n == nil {
+		return 0, true
+	}
+	return nativepayload.Size(n.Format, format, n.Data)
+}
+
+func historyNativeBytes(messages []Message, format string) (int, error) {
+	total := 0
+	for _, m := range messages {
+		if m.Native != nil && m.Role != RoleAssistant {
+			return 0, ErrInvalidHistory
+		}
+		n, ok := nativeSize(m.Native, format)
+		if !ok || n > maxNativeHistoryBytes-total {
+			return 0, ErrInvalidHistory
+		}
+		total += n
+	}
+	return total, nil
+}
+
+func cloneNative(n *NativeHistory) *NativeHistory {
+	if n == nil {
+		return nil
+	}
+	return &NativeHistory{Format: n.Format, Data: append(json.RawMessage(nil), n.Data...)}
+}
 
 func validateCalls(calls []ToolCall, ids map[string]bool) error {
 	for _, call := range calls {
@@ -19,7 +84,7 @@ func validateCalls(calls []ToolCall, ids map[string]bool) error {
 // native attachments. It does not establish successful execution, validate
 // provider-specific payloads or authorize effects.
 func ValidateHistory(messages []Message, nativeFormat string) error {
-	if nativeFormat != "" && !validNativeFormat(nativeFormat) {
+	if nativeFormat != "" && !nativepayload.ValidFormat(nativeFormat) {
 		return ErrInvalidHistory
 	}
 	if _, err := historyIDs(messages); err != nil {

@@ -56,6 +56,10 @@ Native regression, race, and offline consumer tests use Linux amd64.
 CGO-free compilation is checked for Linux, macOS, and Windows on amd64
 and arm64. Cross-compilation does not establish native runtime behavior.
 
+## Architecture and contributing
+
+See the [package architecture](docs/architecture.md) and [contribution guide](CONTRIBUTING.md). The root API is independent of optional adapters.
+
 ## Development
 
 ```sh

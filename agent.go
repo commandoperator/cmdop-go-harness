@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+
+	"github.com/commandoperator/cmdop-go-agent/internal/nativepayload"
 )
 
 var (
@@ -15,6 +17,54 @@ var (
 	ErrInvalidHistory  = errors.New("agent: invalid or incomplete conversation history")
 	ErrInvalidResponse = errors.New("agent: invalid model response")
 )
+
+type EventKind string
+
+const (
+	EventText         EventKind = "text"
+	EventToolStarted  EventKind = "tool_started"
+	EventToolFinished EventKind = "tool_finished"
+)
+
+// Event intentionally omits tool arguments and results.
+type Event struct {
+	Kind       EventKind
+	Text       string
+	ToolName   string
+	ToolCallID string
+	ToolError  bool
+}
+
+// Config defines an agent. Only explicitly supplied tools can be invoked.
+type Config struct {
+	Model Model
+	Tools []Tool
+	// FinalVerifier optionally runs after the model's final response. A run
+	// succeeds only if its evidence passes. It is explicitly caller-owned.
+	FinalVerifier Verifier
+	MaxSteps      int // Zero selects the default of eight model calls.
+	MaxToolCalls  int // Zero selects the default of 32 tool calls per run.
+}
+
+// Request starts a turn, optionally continuing a complete conversation.
+// OnEvent is synchronous; an error stops the run. Callbacks must not block
+// indefinitely and must arrange their own cancellation if they perform I/O.
+type Request struct {
+	Prompt  string
+	History []Message
+	OnEvent func(Event) error
+}
+
+// Result retains messages even when a run stops with an error. Partial history
+// is diagnostic evidence, not a guarantee that retrying a tool is safe.
+type Result struct {
+	Text         string
+	Messages     []Message
+	Steps        int
+	ToolCalls    int
+	Usage        []StepUsage         // Only steps with reported usage; missing steps are unknown.
+	Verification *VerificationReport // Nil when no final gate returned valid evidence.
+}
 
 // Agent executes model calls and explicitly registered tools in sequence.
 // A run owns its conversation; concurrent runs require concurrency-safe
@@ -50,7 +100,7 @@ func New(cfg Config) (*Agent, error) {
 	a := &Agent{model: cfg.Model, tools: make(map[string]Tool), maxSteps: cfg.MaxSteps, maxToolCalls: cfg.MaxToolCalls, finalVerifier: cfg.FinalVerifier}
 	if native, ok := cfg.Model.(NativeHistoryModel); ok {
 		a.nativeFormat = native.NativeHistoryFormat()
-		if a.nativeFormat != "" && !validNativeFormat(a.nativeFormat) {
+		if a.nativeFormat != "" && !nativepayload.ValidFormat(a.nativeFormat) {
 			return nil, errors.New("agent: invalid native history format")
 		}
 	}
