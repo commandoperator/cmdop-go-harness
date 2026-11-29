@@ -1,0 +1,178 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
+	"strings"
+)
+
+var (
+	ErrToolLimit       = errors.New("agent: tool call limit reached")
+	ErrStepLimit       = errors.New("agent: model step limit reached")
+	ErrInvalidHistory  = errors.New("agent: invalid or incomplete conversation history")
+	ErrInvalidResponse = errors.New("agent: invalid model response")
+)
+
+// Agent executes model calls and explicitly registered tools in sequence.
+// A run owns its conversation; concurrent runs require concurrency-safe
+// implementations of the supplied model and tool handlers.
+type Agent struct {
+	model        Model
+	tools        map[string]Tool
+	specs        []ToolSpec
+	maxSteps     int
+	maxToolCalls int
+}
+
+// New constructs an agent without discovering credentials, starting processes,
+// accessing the filesystem, or registering implicit tools.
+func New(cfg Config) (*Agent, error) {
+	if nilModel(cfg.Model) {
+		return nil, errors.New("agent: model is required")
+	}
+	if cfg.MaxSteps < 0 || cfg.MaxToolCalls < 0 {
+		return nil, errors.New("agent: limits must not be negative")
+	}
+	if cfg.MaxSteps == 0 {
+		cfg.MaxSteps = 8
+	}
+	if cfg.MaxToolCalls == 0 {
+		cfg.MaxToolCalls = 32
+	}
+	a := &Agent{model: cfg.Model, tools: make(map[string]Tool), maxSteps: cfg.MaxSteps, maxToolCalls: cfg.MaxToolCalls}
+	for _, tool := range cfg.Tools {
+		name := tool.spec.Name
+		if tool.invoke == nil {
+			return nil, errors.New("agent: uninitialized tool")
+		}
+		if _, exists := a.tools[name]; exists {
+			return nil, fmt.Errorf("agent: duplicate tool %q", name)
+		}
+		a.tools[name] = tool
+		a.specs = append(a.specs, tool.spec)
+	}
+	return a, nil
+}
+
+// Run executes a bounded turn. The model's final text is authoritative;
+// streamed text is incremental display data, not an additional message.
+func (a *Agent) Run(ctx context.Context, req Request) (Result, error) {
+	if strings.TrimSpace(req.Prompt) == "" {
+		return Result{}, errors.New("agent: empty prompt")
+	}
+	ids, err := historyIDs(req.History)
+	if err != nil {
+		return Result{}, err
+	}
+	result := Result{Messages: cloneMessages(req.History)}
+	result.Messages = append(result.Messages, Message{Role: RoleUser, Text: req.Prompt})
+	emit := func(event Event) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if req.OnEvent != nil {
+			if err := req.OnEvent(event); err != nil {
+				return fmt.Errorf("agent: event observer: %w", err)
+			}
+		}
+		return ctx.Err()
+	}
+	for result.Steps < a.maxSteps {
+		if err := ctx.Err(); err != nil {
+			return result, err
+		}
+		result.Steps++
+		var observerErr error
+		response, err := a.model.Complete(ctx, ModelRequest{
+			Messages: cloneMessages(result.Messages),
+			Tools:    cloneSpecs(a.specs),
+		}, func(text string) error {
+			if observerErr == nil {
+				observerErr = emit(Event{Kind: EventText, Text: text})
+			}
+			return observerErr
+		})
+		if observerErr != nil {
+			return result, observerErr
+		}
+		if err := ctx.Err(); err != nil {
+			return result, err
+		}
+		if err != nil {
+			return result, fmt.Errorf("agent: model: %w", err)
+		}
+		if response.Usage != nil {
+			result.Usage = append(result.Usage, StepUsage{Step: result.Steps, Usage: *response.Usage})
+		}
+		if len(response.ToolCalls) > a.maxToolCalls-result.ToolCalls {
+			return result, ErrToolLimit
+		}
+		if err := validateCalls(response.ToolCalls, ids); err != nil {
+			return result, err
+		}
+		if len(response.ToolCalls) == 0 && strings.TrimSpace(response.Text) == "" {
+			return result, ErrInvalidResponse
+		}
+		// Do not start an effect if there is no budget to process its result.
+		if len(response.ToolCalls) > 0 && result.Steps == a.maxSteps {
+			return result, ErrStepLimit
+		}
+		result.Messages = append(result.Messages, Message{
+			Role: RoleAssistant, Text: response.Text,
+			ToolCalls: append([]ToolCall(nil), response.ToolCalls...),
+		})
+		if len(response.ToolCalls) == 0 {
+			result.Text = response.Text
+			return result, nil
+		}
+		for _, call := range response.ToolCalls {
+			if err := emit(Event{Kind: EventToolStarted, ToolName: call.Name, ToolCallID: call.ID}); err != nil {
+				return result, err
+			}
+			result.ToolCalls++
+			content, failed := "unknown tool", true
+			if tool, ok := a.tools[call.Name]; ok {
+				content, failed = tool.invoke(ctx, call.Arguments)
+			}
+			result.Messages = append(result.Messages, Message{
+				Role: RoleTool, Text: content, ToolCallID: call.ID, ToolError: failed,
+			})
+			if err := emit(Event{Kind: EventToolFinished, ToolName: call.Name, ToolCallID: call.ID, ToolError: failed}); err != nil {
+				return result, err
+			}
+		}
+	}
+	return result, ErrStepLimit
+}
+
+func nilModel(m Model) bool {
+	if m == nil {
+		return true
+	}
+	v := reflect.ValueOf(m)
+	switch v.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return v.IsNil()
+	default:
+		return false
+	}
+}
+
+func cloneMessages(messages []Message) []Message {
+	out := append([]Message(nil), messages...)
+	for i := range out {
+		out[i].ToolCalls = append([]ToolCall(nil), out[i].ToolCalls...)
+	}
+	return out
+}
+
+func cloneSpecs(specs []ToolSpec) []ToolSpec {
+	out := append([]ToolSpec(nil), specs...)
+	for i := range out {
+		out[i].InputSchema = append(json.RawMessage(nil), out[i].InputSchema...)
+	}
+	return out
+}
