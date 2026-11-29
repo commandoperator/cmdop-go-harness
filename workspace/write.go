@@ -7,8 +7,10 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
-	"strings"
+
+	"github.com/commandoperator/cmdop-go-agent/workspace/internal/textedit"
 )
 
 // Create publishes new content without overwriting any existing entry.
@@ -48,7 +50,7 @@ func (w *Workspace) Replace(ctx context.Context, name, revision, content string)
 	if err != nil {
 		return Mutation{}, err
 	}
-	if !validRevision(revision) || digest(old) != revision {
+	if !textedit.ValidRevision(revision) || textedit.Digest(old) != revision {
 		return Mutation{}, ErrRevision
 	}
 	return w.publish(ctx, name, n, content, info.Mode().Perm(), false, revision)
@@ -73,44 +75,14 @@ func (w *Workspace) Edit(ctx context.Context, name, revision, oldText, newText s
 	if err != nil {
 		return Mutation{}, err
 	}
-	if !validRevision(revision) || digest(old) != revision {
+	if !textedit.ValidRevision(revision) || textedit.Digest(old) != revision {
 		return Mutation{}, ErrRevision
 	}
-	if oldText == "" {
-		return Mutation{}, ErrMatch
-	}
-	at := strings.Index(old, oldText)
-	if at < 0 || strings.Contains(old[at+1:], oldText) {
-		return Mutation{}, ErrMatch
-	}
-	lineStart := strings.LastIndexByte(old[:at], '\n') + 1
-	if at > lineStart && strings.Trim(old[lineStart:at], " \t") == "" {
-		return Mutation{}, ErrMatch
-	}
-	if len(old)-len(oldText)+len(newText) > w.maxBytes {
-		return Mutation{}, ErrTooLarge
-	}
-	next := old[:at] + newText + old[at+len(oldText):]
-	if err = w.validText(next); err != nil {
-		return Mutation{}, err
-	}
-	if !preserveLineEndings(old, next) {
-		return Mutation{}, ErrLineEnding
+	next, err := textedit.Edit(old, oldText, newText, w.maxBytes)
+	if err != nil {
+		return Mutation{}, textError(err)
 	}
 	return w.publish(ctx, name, n, next, info.Mode().Perm(), false, revision)
-}
-
-func preserveLineEndings(old, next string) bool {
-	// Preserve homogeneous LF or CRLF files; mixed/CR-only input is
-	// deliberately not edited in this first text-only implementation.
-	without := strings.ReplaceAll(old, "\r\n", "")
-	if strings.ContainsRune(old, '\r') {
-		if strings.ContainsAny(without, "\r\n") {
-			return false
-		}
-		return !strings.ContainsAny(strings.ReplaceAll(next, "\r\n", ""), "\r\n")
-	}
-	return !strings.ContainsRune(next, '\r')
 }
 
 func (w *Workspace) publish(ctx context.Context, name, n, content string, mode fs.FileMode, create bool, revision string) (result Mutation, err error) {
@@ -152,7 +124,7 @@ func (w *Workspace) publish(ctx context.Context, name, n, content string, mode f
 		if e != nil {
 			return result, e
 		}
-		if digest(current) != revision {
+		if textedit.Digest(current) != revision {
 			return result, ErrRevision
 		}
 	}
@@ -173,4 +145,8 @@ func (w *Workspace) publish(ctx context.Context, name, n, content string, mode f
 	// Cancellation after publication must not turn a committed effect into
 	// a claim that nothing happened.
 	return mutation(name, content), nil
+}
+
+func mutation(name, content string) Mutation {
+	return Mutation{Path: path.Clean(name), Revision: textedit.Digest(content), Bytes: len(content)}
 }

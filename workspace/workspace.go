@@ -3,25 +3,17 @@
 package workspace
 
 import (
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
-	"io"
-	"io/fs"
 	"os"
-	"path"
-	"path/filepath"
-	"strings"
 	"sync"
-	"unicode"
-	"unicode/utf8"
+
+	"github.com/commandoperator/cmdop-go-agent/workspace/internal/pathpolicy"
 )
 
 const (
 	defaultMaxBytes = 48 << 10
 	maxAllowedBytes = 1 << 20
-	tempPrefix      = ".agent-workspace-tmp-"
+	tempPrefix      = pathpolicy.TempPrefix
 )
 
 var (
@@ -100,160 +92,4 @@ func (w *Workspace) Close() error {
 		return ErrIO
 	}
 	return nil
-}
-
-func fsError(err error) error {
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return ErrMissing
-	case errors.Is(err, fs.ErrExist):
-		return ErrExists
-	default:
-		return ErrIO
-	}
-}
-
-// localName accepts portable, slash-separated relative names. Name filters are
-// defense in depth, not detection of secrets inside arbitrary file contents.
-func localName(name string) (string, error) {
-	if !fs.ValidPath(name) || name == "." || len(name) > 1024 || strings.ContainsAny(name, "\\:") {
-		return "", ErrPath
-	}
-	parts := strings.Split(name, "/")
-	if len(parts) > 64 {
-		return "", ErrPath
-	}
-	for _, p := range parts {
-		if len(p) > 255 || strings.HasSuffix(p, ".") || strings.HasSuffix(p, " ") || strings.IndexFunc(p, unicode.IsControl) >= 0 {
-			return "", ErrPath
-		}
-		fold := strings.ToLower(p)
-		if fold == ".git" || fold == ".ssh" || fold == ".aws" || fold == ".env" || strings.HasPrefix(fold, ".env.") || strings.HasPrefix(fold, tempPrefix) {
-			return "", ErrPath
-		}
-	}
-	n, err := filepath.Localize(name)
-	if err != nil || !filepath.IsLocal(n) {
-		return "", ErrPath
-	}
-	return n, nil
-}
-
-// checkParents refuses symlink components in the observed tree. Rooted I/O
-// remains the traversal boundary if a directory changes concurrently.
-func (w *Workspace) checkParents(name string) error {
-	parent := filepath.Dir(name)
-	if parent == "." {
-		return nil
-	}
-	current := ""
-	for _, part := range strings.Split(parent, string(filepath.Separator)) {
-		current = filepath.Join(current, part)
-		info, err := w.root.Lstat(current)
-		if err != nil {
-			return fsError(err)
-		}
-		if !info.IsDir() {
-			return ErrNotRegular
-		}
-	}
-	return nil
-}
-
-func (w *Workspace) check(ctx context.Context, name string, write bool) (string, error) {
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	if w.root == nil {
-		return "", ErrClosed
-	}
-	if write && !w.writable {
-		return "", ErrReadOnly
-	}
-	n, err := localName(name)
-	if err != nil {
-		return "", err
-	}
-	if err = w.checkParents(n); err != nil {
-		return "", err
-	}
-	return n, nil
-}
-
-func (w *Workspace) validText(s string) error {
-	if len(s) > w.maxBytes {
-		return ErrTooLarge
-	}
-	if !utf8.ValidString(s) || strings.ContainsRune(s, 0) {
-		return ErrText
-	}
-	return nil
-}
-func digest(s string) string {
-	h := sha256.Sum256([]byte(s))
-	return hex.EncodeToString(h[:])
-}
-func validRevision(s string) bool {
-	if len(s) != 64 || s != strings.ToLower(s) {
-		return false
-	}
-	_, err := hex.DecodeString(s)
-	return err == nil
-}
-
-func (w *Workspace) read(ctx context.Context, n string) (string, fs.FileInfo, error) {
-	info, err := w.root.Lstat(n)
-	if err != nil {
-		return "", nil, fsError(err)
-	}
-	if !info.Mode().IsRegular() {
-		return "", nil, ErrNotRegular
-	}
-	if info.Size() > int64(w.maxBytes) {
-		return "", nil, ErrTooLarge
-	}
-	f, err := w.root.Open(n)
-	if err != nil {
-		return "", nil, fsError(err)
-	}
-	defer f.Close()
-	actual, err := f.Stat()
-	if err != nil {
-		return "", nil, ErrIO
-	}
-	if !actual.Mode().IsRegular() || !os.SameFile(info, actual) {
-		return "", nil, ErrNotRegular
-	}
-	b, err := io.ReadAll(io.LimitReader(f, int64(w.maxBytes)+1))
-	if err != nil {
-		return "", nil, ErrIO
-	}
-	if err := ctx.Err(); err != nil {
-		return "", nil, err
-	}
-	s := string(b)
-	if err := w.validText(s); err != nil {
-		return "", nil, err
-	}
-	return s, actual, nil
-}
-
-// Read returns the entire file or an error. It never issues a revision for
-// partial, oversized, invalid UTF-8 or binary content.
-func (w *Workspace) Read(ctx context.Context, name string) (Snapshot, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	n, err := w.check(ctx, name, false)
-	if err != nil {
-		return Snapshot{}, err
-	}
-	s, _, err := w.read(ctx, n)
-	if err != nil {
-		return Snapshot{}, err
-	}
-	return Snapshot{Path: name, Content: s, Revision: digest(s)}, nil
-}
-
-func mutation(name, content string) Mutation {
-	return Mutation{Path: path.Clean(name), Revision: digest(content), Bytes: len(content)}
 }

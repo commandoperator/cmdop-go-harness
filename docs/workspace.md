@@ -108,3 +108,11 @@ requirement still applies. No subprocesses or external search service.
 For explicitly configured project checks and a final success gate, see
 [verification](verification.md). Multi-edit, other encodings and filesystem
 sandboxing remain outside this package.
+
+## Implementation boundaries
+
+The public package owns rooted filesystem handles, authorization, locking,
+read/write publication and discovery budgets. Domain-private path and text
+policies perform validation and exact edit calculations without opening
+files. The existing caller trust assumptions and operation limits remain
+unchanged.

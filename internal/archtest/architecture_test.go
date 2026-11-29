@@ -13,22 +13,24 @@ import (
 const module = "github.com/commandoperator/cmdop-go-agent"
 
 var productionEdges = map[string][]string{
-	".":                            {"internal/nativepayload", "internal/toolcall"},
-	"context":                      {"."},
-	"mcp":                          {"."},
-	"providers/anthropic":          {".", "internal/providerio"},
-	"providers/gemini":             {".", "internal/providerio"},
-	"providers/openai":             {".", "internal/providerio"},
-	"session":                      {".", "session/internal/recordcodec", "session/internal/sqlitefile"},
-	"session/internal/recordcodec": {"."},
-	"session/internal/sqlitefile":  {},
-	"skills":                       {"workspace"},
-	"subagents":                    {"."},
-	"tools/verify":                 {"."},
-	"workspace":                    {"."},
-	"internal/toolcall":            {},
-	"internal/nativepayload":       {},
-	"internal/providerio":          {},
+	".":                             {"internal/nativepayload", "internal/toolcall"},
+	"context":                       {"."},
+	"mcp":                           {"."},
+	"providers/anthropic":           {".", "internal/providerio"},
+	"providers/gemini":              {".", "internal/providerio"},
+	"providers/openai":              {".", "internal/providerio"},
+	"session":                       {".", "session/internal/recordcodec", "session/internal/sqlitefile"},
+	"session/internal/recordcodec":  {"."},
+	"session/internal/sqlitefile":   {},
+	"skills":                        {"workspace"},
+	"subagents":                     {"."},
+	"tools/verify":                  {"."},
+	"workspace":                     {".", "workspace/internal/pathpolicy", "workspace/internal/textedit"},
+	"workspace/internal/pathpolicy": {},
+	"workspace/internal/textedit":   {},
+	"internal/toolcall":             {},
+	"internal/nativepayload":        {},
+	"internal/providerio":           {},
 }
 
 func TestProductionDependencies(t *testing.T) {
@@ -128,6 +130,11 @@ func TestDependencyPolicy(t *testing.T) {
 		{"session/internal/recordcodec", module, true},
 		{"session/internal/recordcodec", module + "/session", false},
 		{"session/internal/sqlitefile", module, false},
+		{"workspace", module + "/workspace/internal/pathpolicy", true},
+		{"workspace", module + "/workspace/internal/textedit", true},
+		{"workspace/internal/textedit", module + "/workspace", false},
+		{"workspace/internal/pathpolicy", module, false},
+		{"skills", module + "/workspace/internal/pathpolicy", false},
 	} {
 		if got := allowedImport(tc.from, tc.path); got != tc.want {
 			t.Errorf("%s -> %s: got %v want %v", tc.from, tc.path, got, tc.want)
