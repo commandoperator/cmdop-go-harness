@@ -1,5 +1,7 @@
 # CMDOP Go Agent
 
+![CMDOP Go Agent: build your own AI agents with an embeddable runtime for Go.](assets/go-agent-showcase-v1.webp)
+
 An embeddable AI agent runtime for Go. Bring your own model and tools.
 
 **v0.1.0 — early release.** MIT-licensed; APIs may change before v1.0.
