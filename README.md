@@ -14,6 +14,7 @@ An embeddable AI agent runtime for Go. Bring your own model and tools.
 - JSON Schema validation for typed tool inputs
 - Optional named verification suite and final success gate
 - Optional local SQLite archive of completed conversations with opt-in full-text search
+- Optional reviewed MCP tool bindings over caller-owned streams
 - Optional offline text token counting and complete-turn context selection
 
 ## Try the offline example
@@ -44,6 +45,6 @@ go vet ./...
 go test -race ./...
 ```
 
-More providers and MCP integrations are planned. This library does not require a CMDOP account or server.
+More providers, HTTP MCP transport, skills and delegation are planned. This library does not require a CMDOP account or server.
 
 Related project: [CMDOP](https://cmdop.ai).

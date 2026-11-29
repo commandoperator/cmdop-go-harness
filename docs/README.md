@@ -13,6 +13,8 @@ published yet.
 - [Verification](verification.md): explicit checks and optional final gate.
 - [Local conversation archive](conversations.md): optional SQLite history storage and full-text search.
 
+- [MCP tool bindings](mcp.md): caller-reviewed tools over an existing duplex stream.
+
 Local context budgeting is described in [runtime contracts](runtime.md#context-budgeting).
-MCP and additional provider adapters
+HTTP MCP transport, skills, delegation and additional provider adapters
 are future work. Guides follow working examples.
