@@ -1,5 +1,5 @@
 // Package mcp adapts explicitly reviewed MCP tools to the local agent runtime.
-// It uses the official SDK over caller-supplied streams and does not discover
+// It uses the official SDK over explicit HTTP or caller-supplied streams and does not discover
 // credentials, launch processes, or grant permissions from server metadata.
 package mcp
 
@@ -109,25 +109,41 @@ func ConnectIO(ctx context.Context, stream io.ReadWriteCloser, cfg Config) (*Cli
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if nilStream(stream) || (cfg.ProtocolVersion != "2025-11-25" && cfg.ProtocolVersion != "2026-07-28") || len(cfg.Bindings) == 0 || len(cfg.Bindings) > maxBindings {
+	if nilStream(stream) {
 		return nil, ErrConfig
+	}
+	c, connectTimeout, err := prepareClient(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	owned := &sharedStream{ReadWriteCloser: stream}
+	c, err = connectClient(ctx, c, &sdk.IOTransport{Reader: owned, Writer: owned, MaxLineLength: maxFrame}, cfg.ProtocolVersion, connectTimeout)
+	if err != nil {
+		_ = owned.Close()
+	}
+	return c, err
+}
+
+func prepareClient(ctx context.Context, cfg Config) (*Client, time.Duration, error) {
+	if (cfg.ProtocolVersion != "2025-11-25" && cfg.ProtocolVersion != "2026-07-28") || len(cfg.Bindings) == 0 || len(cfg.Bindings) > maxBindings {
+		return nil, 0, ErrConfig
 	}
 	connectTimeout, ok := timeout(cfg.ConnectTimeout, 15*time.Second)
 	if !ok {
-		return nil, ErrConfig
+		return nil, 0, ErrConfig
 	}
 	callTimeout, ok := timeout(cfg.CallTimeout, 30*time.Second)
 	if !ok {
-		return nil, ErrConfig
+		return nil, 0, ErrConfig
 	}
 	c := &Client{callTimeout: callTimeout}
 	names := map[string]bool{}
 	for _, b := range cfg.Bindings {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		if !remoteName.MatchString(b.RemoteName) || names[b.Spec.Name] || len(b.Spec.Description) > 2048 || !utf8.ValidString(b.Spec.Description) {
-			return nil, ErrConfig
+			return nil, 0, ErrConfig
 		}
 		names[b.Spec.Name] = true
 		name := b.RemoteName
@@ -135,14 +151,17 @@ func ConnectIO(ctx context.Context, stream io.ReadWriteCloser, cfg Config) (*Cli
 			return c.call(ctx, name, args)
 		})
 		if err != nil {
-			return nil, ErrConfig
+			return nil, 0, ErrConfig
 		}
 		c.tools = append(c.tools, t)
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	owned := &sharedStream{ReadWriteCloser: stream}
+	return c, connectTimeout, nil
+}
+
+func connectClient(ctx context.Context, c *Client, transport sdk.Transport, version string, connectTimeout time.Duration) (*Client, error) {
 	s := sdk.NewClient(&sdk.Implementation{Name: "cmdop-go-agent", Version: "development"}, &sdk.ClientOptions{
 		Logger:         slog.New(slog.DiscardHandler),
 		Capabilities:   &sdk.ClientCapabilities{},
@@ -150,16 +169,15 @@ func ConnectIO(ctx context.Context, stream io.ReadWriteCloser, cfg Config) (*Cli
 	})
 	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
 	defer cancel()
-	cs, err := s.Connect(ctx, &sdk.IOTransport{Reader: owned, Writer: owned, MaxLineLength: maxFrame}, &sdk.ClientSessionOptions{ProtocolVersion: cfg.ProtocolVersion})
+	cs, err := s.Connect(ctx, transport, &sdk.ClientSessionOptions{ProtocolVersion: version})
 	if err != nil {
-		_ = owned.Close()
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 		return nil, ErrConnect
 	}
 	init := cs.InitializeResult()
-	if init == nil || init.ProtocolVersion != cfg.ProtocolVersion || init.Capabilities == nil || init.Capabilities.Tools == nil {
+	if init == nil || init.ProtocolVersion != version || init.Capabilities == nil || init.Capabilities.Tools == nil {
 		_ = cs.Close()
 		return nil, ErrProtocol
 	}

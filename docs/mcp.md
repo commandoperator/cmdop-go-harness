@@ -1,7 +1,7 @@
 # Explicit MCP tool bindings
 
 The optional `mcp` package uses the official MCP Go SDK over an already-open
-caller-supplied duplex stream. It does not discover endpoints, credentials,
+caller-supplied duplex stream or an explicit Streamable HTTP endpoint. It does not discover endpoints, credentials,
 or launch a server. The caller owns the choice and trust of the peer and
 supplies reviewed local tool descriptions and schemas.
 
@@ -57,6 +57,34 @@ authorizes sharing it with the selected model.
 Inbound SDK frames are capped at 1 MiB; at most 64 text blocks and 32 KiB
 of text are accepted, also subject to the runtime's 64 KiB encoded result
 limit. SDK connection I/O may have its own internal lifecycle; no hard
-resource isolation or remote execution sandbox is provided. HTTP transport,
-remote discovery review and structured results are future slices.
+resource isolation or remote execution sandbox is provided. Remote discovery review and structured results are future slices.
 Native Linux tests use synthetic local peers; no live server has been tested.
+
+## Streamable HTTP
+
+Use the same reviewed Config with an explicitly trusted endpoint:
+
+```go
+client, err := mcp.ConnectHTTP(ctx, mcp.HTTPConfig{
+    Endpoint: "https://mcp.example.com/mcp",
+    BearerToken: token, // optional, supplied by the caller
+}, cfg)
+```
+
+For HTTP, the pinned SDK requires a stateless server for protocol 2026-07-28.
+A negotiated fallback to an older version is rejected.
+
+HTTPS uses verified TLS (system roots, or an explicitly supplied copied
+RootCAs pool). Unauthenticated literal loopback HTTP is also supported.
+URL credentials, query strings and fragments are rejected. No environment
+proxy, redirect following, automatic OAuth, reconnect or standalone GET
+stream is enabled. The caller chooses the trusted endpoint; this is not
+a network sandbox or SSRF filter.
+
+Only finite request/response JSON or SSE bodies are supported: each entire
+response, including error bodies and trailing SSE bytes, is buffered up to
+1 MiB before decoding. An oversized body is rejected. Compressed bodies
+are not supported. Requests must finish within configured deadlines and
+HTTP transport timeouts; this subset does not deliver live progress or
+support indefinitely open or interactive streams. A canceled or failed
+call may already have produced remote effects. No automatic tool replay.
