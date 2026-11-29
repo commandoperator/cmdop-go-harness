@@ -13,5 +13,6 @@ published yet.
 - [Verification](verification.md): explicit checks and optional final gate.
 - [Local conversation archive](conversations.md): optional SQLite history storage.
 
-Context budgeting, retrieval, MCP and additional provider adapters
+Local context budgeting is described in [runtime contracts](runtime.md#context-budgeting).
+Retrieval, MCP and additional provider adapters
 are future work. Guides follow working examples.

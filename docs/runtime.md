@@ -73,4 +73,55 @@ effects remain diagnostic evidence, not a successful result. The verifier
 must honor cancellation. No retry, rollback or automatic corrective model
 turn occurs. Verification may itself have effects and does not prove the
 workspace is immutable. See [verification](verification.md).
-No OS sandbox, general permission system or persistent state is included. Only register operations that the caller authorizes.
+No OS sandbox, general permission system or automatic persistence is included. Only register operations that the caller authorizes.
+
+## Context budgeting
+
+The optional `context` package (package name contextbudget) lets the caller
+select a smaller prior conversation before Run. It does not modify the
+agent loop or the stored history.
+
+```go
+counter, err := contextbudget.NewCounter(contextbudget.O200kBase)
+if err != nil {
+    return err
+}
+// Example overhead values only; choose appropriate values for your provider.
+estimate, err := counter.Estimator(4, 8)
+if err != nil {
+    return err
+}
+selection, err := contextbudget.Select(ctx, history, contextbudget.Budget{
+    MaxTokens: 32000,
+    ReserveTokens: 6000,
+    MinimumTurns: 1,
+}, estimate)
+// Check err and DroppedTurns before using selection.Messages as History.
+```
+
+Count uses an explicit cl100k_base or o200k_base vocabulary, offline.
+Text counts are not exact full API request counts. The estimator sums
+field counts plus caller-selected message/tool-call overhead; a caller
+may instead supply a trusted additive EstimateFunc. Reserve space for
+the new prompt, tool schemas, output and any remaining provider framing.
+There is no automatic model-name guess, special-token encoding, remote
+token count or guarantee that a provider accepts the resulting request.
+
+Select validates complete original history, retains the system message
+and the most recent contiguous complete turns that fit. MinimumTurns
+defaults to one if any turns exist; an insufficient budget returns
+ErrBudget. Tool call/result groups are not split. Native assistant
+attachments are rejected in this version; keep their original history
+unchanged for compatible providers. A selection is a copy; omitted
+turns are not deleted from the archive. DroppedTurns and the estimated
+retained cost are explicit. Review omissions before use: older turns
+can contain important facts or tool effects. No automatic summary or
+memory injection occurs.
+
+Count accepts at most 64 KiB of valid UTF-8 text. Selection bounds its
+input to 2048 messages, 4096 calls and 16 MiB of string data. A field
+that cannot be counted within the built-in limit returns an error;
+supply an appropriate caller estimator for larger fields. The synchronous
+counter checks cancellation before and after counting; it is not a hard
+CPU deadline. Native macOS/Windows and provider-specific request costs
+remain unverified.
