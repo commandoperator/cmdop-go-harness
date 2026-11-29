@@ -254,3 +254,22 @@ func TestUsageTracksReportedSteps(t *testing.T) {
 		t.Fatalf("%+v %v", r, err)
 	}
 }
+
+func TestExplicitToolFailureMessage(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{errors.New("internal-secret-detail"), "tool execution failed"},
+		{fmt.Errorf("private wrapper: %w", &ToolFailure{Message: "read again"}), "read again"},
+		{&ToolFailure{Message: strings.Repeat("x", 513)}, "tool execution failed"},
+		{&ToolFailure{Message: "unsafe\nline"}, "tool execution failed"},
+		{(*ToolFailure)(nil), "tool execution failed"},
+	} {
+		tool := addTool(t, func(context.Context, addInput) (int, error) { return 0, tc.err })
+		result, failed := tool.invoke(context.Background(), `{"a":1,"b":2}`)
+		if !failed || result != tc.want {
+			t.Fatalf("result=%q failed=%v want=%q", result, failed, tc.want)
+		}
+	}
+}

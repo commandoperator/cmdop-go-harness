@@ -20,7 +20,9 @@ maximum encoded size of 64 KiB. Struct decoding rejects unknown fields and
 type mismatches. Duplicate JSON object members, excess nesting and missing top-level required
 members are rejected. The schema is not yet fully enforced: handlers must
 validate remaining constraints, semantics and authority. Successful values are JSON-encoded (64 KiB maximum);
-errors are generic in model-facing results. Return no secrets as tool output.
+errors are generic in model-facing results, except explicit short ToolFailure messages.
+Tool authors must not include secrets or raw filesystem/remote errors in these messages.
+Return no secrets as tool output.
 
 Tools run sequentially. The default limits are eight model calls and 32 tool
 calls per run. A response exceeding the remaining budget is refused before
@@ -36,4 +38,5 @@ only with concurrency-safe models and tool implementations.
 
 Optional provider adapters implement Model. Result.Usage records only token
 counts reported by a successful model response, associated with its step.
-No OS sandbox, permission system or persistent state is included in this slice. Only register operations that the caller authorizes.
+Optional [workspace tools](workspace.md) provide a bounded file-access API.
+No OS sandbox, general permission system or persistent state is included. Only register operations that the caller authorizes.

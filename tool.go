@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 const maxToolBytes = 64 << 10
@@ -19,11 +21,35 @@ type Tool struct {
 	invoke func(context.Context, string) (string, bool)
 }
 
+// ToolFailure explicitly opts a short, safe recovery message into model-facing
+// output. Never include secrets, raw filesystem errors or untrusted data.
+// Other handler errors remain redacted.
+type ToolFailure struct {
+	Message string
+}
+
+func (e *ToolFailure) Error() string {
+	if e == nil {
+		return "tool execution failed"
+	}
+	return e.Message
+}
+
+func toolFailureMessage(err error) string {
+	var safe *ToolFailure
+	if errors.As(err, &safe) && safe != nil &&
+		len(safe.Message) <= 512 && strings.TrimSpace(safe.Message) != "" &&
+		utf8.ValidString(safe.Message) && strings.IndexFunc(safe.Message, unicode.IsControl) < 0 {
+		return safe.Message
+	}
+	return "tool execution failed"
+}
+
 // NewTool builds a typed operation with an explicit model-facing input schema.
 // JSON arguments must be an object; struct decoding rejects unknown fields.
 // Top-level required members are checked; the handler remains responsible
 // for other schema constraints and semantic validation.
-// Handler errors are deliberately not exposed verbatim to the model.
+// Handler errors are not exposed verbatim unless explicitly marked ToolFailure.
 func NewTool[In, Out any](spec ToolSpec, handler func(context.Context, In) (Out, error)) (Tool, error) {
 	if !toolNamePattern.MatchString(spec.Name) || strings.TrimSpace(spec.Description) == "" {
 		return Tool{}, errors.New("agent: invalid tool name or empty description")
@@ -74,7 +100,7 @@ func NewTool[In, Out any](spec ToolSpec, handler func(context.Context, In) (Out,
 			}
 			out, err := handler(ctx, in)
 			if err != nil {
-				return "tool execution failed", true
+				return toolFailureMessage(err), true
 			}
 			data, err := json.Marshal(out)
 			if err != nil {

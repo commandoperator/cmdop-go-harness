@@ -7,6 +7,7 @@ published yet.
 - [Runtime contracts](runtime.md): model, tools, history, cancellation and limits.
 - [OpenAI-compatible adapter](providers/openai.md): streaming setup and supported subset.
 - [Anthropic Messages adapter](providers/anthropic.md): native streaming and client tools.
+- [Workspace tools](workspace.md): opt-in bounded text-file access.
 
-Durable storage, built-in workspace tools, MCP and additional provider adapters
+Durable storage, workspace search and verification, MCP and additional provider adapters
 are future work. Guides follow working examples.
