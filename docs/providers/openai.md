@@ -36,7 +36,8 @@ Text already delivered to the observer is provisional until completion.
 Usage may be absent, especially on interruption; Result.Usage lists reported
 steps, not an estimate of the full cost.
 
-This is not an implementation of the Responses API, native Anthropic Messages,
+For the separate [Responses adapter](responses.md), use NewResponses.
+This Chat Completions adapter does not implement native Anthropic Messages,
 Gemini, audio, images or provider-specific reasoning/tool-state protocols.
 Reasoning content is not exposed or stored. Observed reasoning with registered
 tools is rejected because some providers require additional model-specific

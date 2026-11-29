@@ -111,13 +111,23 @@ func (c *Client) Complete(ctx context.Context, req agent.ModelRequest, emit func
 	if err != nil {
 		return agent.ModelResponse{}, ErrProtocol
 	}
+	return c.withStream(ctx, "chat/completions", body, func(resp *http.Response) (agent.ModelResponse, error) {
+		return readStream(ctx, resp.Body, len(req.Tools) > 0, emit)
+	})
+}
+
+// withStream is the common bounded HTTP transport for both OpenAI APIs.
+func (c *Client) withStream(ctx context.Context, path string, body []byte, consume func(*http.Response) (agent.ModelResponse, error)) (agent.ModelResponse, error) {
+	if err := ctx.Err(); err != nil {
+		return agent.ModelResponse{}, err
+	}
 	if len(body) > maxWireBytes {
 		return agent.ModelResponse{}, ErrLimit
 	}
 	guard := &providerio.Guard{Client: c.http}
 	defer guard.Close()
 	var resp *http.Response
-	err = c.sdk.Execute(ctx, http.MethodPost, "chat/completions", body, &resp, option.WithHTTPClient(guard))
+	err := c.sdk.Execute(ctx, http.MethodPost, path, body, &resp, option.WithHTTPClient(guard))
 	if ctx.Err() != nil {
 		return agent.ModelResponse{}, ctx.Err()
 	}
@@ -131,5 +141,5 @@ func (c *Client) Complete(ctx context.Context, req agent.ModelRequest, emit func
 	if err != nil || mediaType != "text/event-stream" {
 		return agent.ModelResponse{}, ErrProtocol
 	}
-	return readStream(ctx, resp.Body, len(req.Tools) > 0, emit)
+	return consume(resp)
 }

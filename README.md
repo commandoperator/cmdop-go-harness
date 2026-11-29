@@ -9,7 +9,7 @@ An embeddable AI agent runtime for Go. Bring your own model and tools.
 - In-process agent loop with a provider-neutral model interface
 - Typed custom tools, bounded execution and conversation history
 - Streaming text, cancellation and per-step reported token usage
-- Optional OpenAI-compatible Chat Completions and native Anthropic Messages adapters
+- Optional OpenAI-compatible Chat Completions, OpenAI Responses (stateless text/function subset), and native Anthropic Messages adapters
 - Optional bounded workspace text-file tools with content revisions
 - JSON Schema validation for typed tool inputs
 
@@ -29,7 +29,7 @@ Expected output:
 Tool result: 5
 ```
 
-Read the [runtime contracts](docs/runtime.md), [OpenAI-compatible guide](docs/providers/openai.md) and [Anthropic guide](docs/providers/anthropic.md).
+Read the [runtime contracts](docs/runtime.md), [OpenAI-compatible guide](docs/providers/openai.md) and [Anthropic guide](docs/providers/anthropic.md), and [Responses guide](docs/providers/responses.md).
 See [workspace tools](docs/workspace.md) for explicit file access and limitations.
 Provider adapters have local HTTP integration tests; live interoperability with individual model services has not yet been verified.
 
