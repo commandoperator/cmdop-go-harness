@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -221,5 +223,93 @@ func TestInvalidHistoryAndConfig(t *testing.T) {
 	}
 	if _, err := New(Config{BaseURL: "https://api.anthropic.com/v1", Model: "model", APIKey: "test-key"}); err == nil {
 		t.Error("missing output budget")
+	}
+}
+
+func TestSDKExplicitCredentialsAndNoRetries(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "fixture-environment-key")
+	t.Setenv("ANTHROPIC_AUTH_TOKEN", "fixture-environment-token")
+	t.Setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:1")
+	t.Setenv("ANTHROPIC_PROFILE", "nonexistent-fixture-profile")
+	var requests atomic.Int32
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.URL.Path != "/proxy/v1/messages" || r.Header.Get("x-api-key") != "test-key" ||
+			r.Header.Get("Authorization") != "" || r.Header.Get("anthropic-version") != "2023-06-01" ||
+			r.Header.Get("traceparent") != "" {
+			t.Error("explicit endpoint, credentials or telemetry policy changed")
+		}
+		w.WriteHeader(http.StatusTooManyRequests)
+		// Malformed JSON is deliberately returned; status must still be preserved.
+		fmt.Fprint(w, "fixture-private-error")
+	}))
+	defer s.Close()
+	c, err := New(Config{BaseURL: s.URL + "/proxy/v1/", Model: "fixture", APIKey: "test-key", MaxTokens: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.Complete(context.Background(), simpleRequest(), nil)
+	var he *HTTPError
+	if !errors.As(err, &he) || he.StatusCode != http.StatusTooManyRequests || requests.Load() != 1 ||
+		strings.Contains(fmt.Sprint(err), "fixture-private-error") {
+		t.Fatalf("requests=%d err=%v", requests.Load(), err)
+	}
+}
+
+func TestSDKStreamFramingBounds(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		want       error
+	}{
+		{"mismatched_event", "event: message_stop\ndata: " + start + "\n\n", ErrProtocol},
+		{"error_event_without_data", "event: error\n\n", ErrRemote},
+		{"oversized_frame", "data: " + strings.Repeat("x", maxEventBytes) + "\n\n", ErrLimit},
+		{"oversized_stream", strings.Repeat(": "+strings.Repeat("x", 1024)+"\n", maxWireBytes/1024+1), ErrLimit},
+		{"unframed_terminal", "data: " + start + "\n\ndata: " + textStart + "\n\ndata: " + textDelta + "\n\ndata: " + blockStop + "\n\ndata: " + finish + "\n\ndata: " + stop + "\n", ErrIncomplete},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := readStream(context.Background(), strings.NewReader(tc.body), nil)
+			if !errors.Is(err, tc.want) || len(r.ToolCalls) != 0 {
+				t.Fatalf("result=%+v err=%v", r, err)
+			}
+		})
+	}
+}
+
+type countingBody struct {
+	bytes  int
+	closed int
+}
+
+func (b *countingBody) Read(p []byte) (int, error) {
+	// An effectively endless malformed error body, bounded by the adapter.
+	for i := range p {
+		p[i] = 'x'
+	}
+	b.bytes += len(p)
+	if b.bytes > maxErrorBytes+4096 {
+		return 0, io.ErrUnexpectedEOF
+	}
+	return len(p), nil
+}
+func (b *countingBody) Close() error { b.closed++; return nil }
+
+type transportFunc func(*http.Request) (*http.Response, error)
+
+func (f transportFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestSDKErrorBodyBoundAndClose(t *testing.T) {
+	body := &countingBody{}
+	h := &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 502, Header: make(http.Header), Body: body, Request: r}, nil
+	})}
+	c, err := New(Config{BaseURL: "https://example.invalid/v1", Model: "fixture", APIKey: "test-key", MaxTokens: 100, HTTPClient: h})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.Complete(context.Background(), simpleRequest(), nil)
+	var he *HTTPError
+	if !errors.As(err, &he) || he.StatusCode != 502 || body.bytes != maxErrorBytes || body.closed != 1 {
+		t.Fatalf("error=%v read=%d close=%d", err, body.bytes, body.closed)
 	}
 }

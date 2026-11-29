@@ -1,8 +1,8 @@
 # Anthropic Messages provider
 
 The optional `providers/anthropic` package implements native streaming Messages
-for text and caller-registered function tools. No Anthropic SDK or CMDOP service
-is required. Configure an explicit API prefix, model, key and positive maximum
+for text and caller-registered function tools using the official Anthropic Go SDK
+(v2). No CMDOP service is required. Configure an explicit API prefix, model, key and positive maximum
 output token count. Construction does not connect to the service.
 
 ```sh
@@ -13,7 +13,13 @@ go run ./examples/anthropic 'Hello'
 
 The client accepts HTTPS or loopback HTTP, does not follow redirects or
 automatically retry requests, and does not include remote error bodies in
-returned errors. A supplied HTTP transport is trusted caller code.
+returned errors. SDK credential discovery, automatic retries and SDK tracing
+are disabled. A supplied HTTP transport is trusted caller code. The adapter
+keeps the established API version 2023-06-01 and X-Api-Key authentication for
+compatibility, using the SDK's raw request and SSE decoding APIs. The newer
+API version and native content history require a separate migration. The
+adapter bounds total stream bytes, individual decoded SSE payloads, text and
+tool arguments; error response reads are capped at 64 KiB.
 
 A completed tool turn returns all corresponding tool results in one user
 message, including an error flag for failures. The adapter assembles input JSON

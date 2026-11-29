@@ -1,13 +1,14 @@
 package anthropic
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"io"
 	"math"
+	"net/http"
 	"strings"
 
+	"github.com/anthropics/anthropic-sdk-go/v2/packages/ssestream"
 	agent "github.com/commandoperator/cmdop-go-agent"
 )
 
@@ -208,61 +209,44 @@ func (a *accumulator) result() (agent.ModelResponse, error) {
 	return res, nil
 }
 
+// The SDK decodes SSE framing; our accumulator owns the narrower portable
+// runtime's state machine and validates completion before exposing tool calls.
 func readStream(ctx context.Context, body io.Reader, emit func(string) error) (agent.ModelResponse, error) {
 	a := accumulator{ids: map[string]bool{}}
 	r := &io.LimitedReader{R: body, N: maxWireBytes + 1}
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 4096), maxEventBytes)
-	var data strings.Builder
-	kind := ""
-	for sc.Scan() {
+	// No synthetic request metadata or remote errors escape this layer.
+	decoder := ssestream.NewDecoder(&http.Response{Body: io.NopCloser(r)})
+	defer decoder.Close()
+	for decoder.Next() {
 		if err := ctx.Err(); err != nil {
 			return agent.ModelResponse{}, err
 		}
-		line := sc.Text()
-		if line == "" {
-			if kind == "error" {
-				return agent.ModelResponse{}, ErrRemote
-			}
-			if data.Len() == 0 {
-				kind = ""
-				continue
-			}
-			var e event
-			if json.Unmarshal([]byte(data.String()), &e) != nil || e.Type == "" || (kind != "" && e.Type != kind) {
-				return agent.ModelResponse{}, ErrProtocol
-			}
-			done, err := a.add(e, emit)
-			if err != nil {
-				return agent.ModelResponse{}, err
-			}
-			if err := ctx.Err(); err != nil {
-				return agent.ModelResponse{}, err
-			}
-			if r.N <= 0 {
-				return agent.ModelResponse{}, ErrLimit
-			}
-			if done {
-				return a.result()
-			}
-			data.Reset()
-			kind = ""
+		if r.N <= 0 {
+			return agent.ModelResponse{}, ErrLimit
+		}
+		frame := decoder.Event()
+		if len(frame.Data) > maxEventBytes {
+			return agent.ModelResponse{}, ErrLimit
+		}
+		if frame.Type == "error" {
+			return agent.ModelResponse{}, ErrRemote
+		}
+		if len(frame.Data) == 0 {
 			continue
 		}
-		if strings.HasPrefix(line, ":") {
-			continue
+		var e event
+		if json.Unmarshal(frame.Data, &e) != nil || e.Type == "" || (frame.Type != "" && e.Type != frame.Type) {
+			return agent.ModelResponse{}, ErrProtocol
 		}
-		field, value, _ := strings.Cut(line, ":")
-		value = strings.TrimPrefix(value, " ")
-		switch field {
-		case "event":
-			kind = value
-		case "data":
-			if len(value)+1 > maxEventBytes-data.Len() {
-				return agent.ModelResponse{}, ErrLimit
-			}
-			data.WriteString(value)
-			data.WriteByte('\n')
+		done, err := a.add(e, emit)
+		if err != nil {
+			return agent.ModelResponse{}, err
+		}
+		if err := ctx.Err(); err != nil {
+			return agent.ModelResponse{}, err
+		}
+		if done {
+			return a.result()
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -271,7 +255,7 @@ func readStream(ctx context.Context, body io.Reader, emit func(string) error) (a
 	if r.N <= 0 {
 		return agent.ModelResponse{}, ErrLimit
 	}
-	if sc.Err() != nil {
+	if decoder.Err() != nil {
 		return agent.ModelResponse{}, ErrTransport
 	}
 	return agent.ModelResponse{}, ErrIncomplete
